@@ -44,6 +44,23 @@ label{font-size:13px;color:var(--mute);display:block}
 .toast{position:fixed;left:50%;top:22%;transform:translate(-50%,-20px) scale(.9);opacity:0;pointer-events:none;background:var(--acc);color:#fff;border-radius:22px;padding:22px 26px;text-align:center;width:min(90vw,380px);box-shadow:0 12px 40px #0005;transition:opacity .25s,transform .25s;z-index:9}
 .toast.show{opacity:1;transform:translate(-50%,0) scale(1)}
 .toast b{display:block;font-size:26px;line-height:1.15;margin:4px 0}.toast .big{font-size:40px;color:#ffd34d;letter-spacing:6px}
+.pls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pl{border-radius:14px;padding:10px 8px;background:light-dark(#f4f1fa,#2a2637);border:3px solid transparent;text-align:center}
+.pl.act{border-color:var(--acc);background:light-dark(#ebe5fb,#2f2848)}
+.pl input{font:inherit;font-weight:800;font-size:18px;width:100%;text-align:center;border:0;background:transparent;color:var(--ink);min-height:38px;border-radius:8px}
+.pl input:focus{outline:2px solid var(--acc)}
+.pl .w{font-size:34px;font-weight:800;line-height:1}.pl .w small{font-size:13px;font-weight:500;color:var(--mute)}
+.pl .tm{font-size:14px;margin-top:6px;white-space:nowrap}.pl .bs{font-size:13px;color:var(--mute);white-space:nowrap}
+.pl select{margin-top:8px;min-height:40px;font-size:14px;padding:0 6px}
+.clock{text-align:center;font-size:44px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:12px}
+.turn{text-align:center;font-weight:700;color:light-dark(#5b3fd6,#b9a8ff)}
+.hist{margin:10px 0 0;padding:0;list-style:none;font-size:13px;color:var(--mute)}
+.hist li{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid light-dark(#eee,#2c2838);padding:6px 0;gap:8px;flex-wrap:wrap}
+.hist b{color:var(--ink)}
+.ovl{position:fixed;inset:0;background:#0008;display:none;align-items:center;justify-content:center;z-index:10;padding:16px}.ovl.show{display:flex}
+.res{background:var(--card);border-radius:22px;padding:24px;text-align:center;width:min(92vw,400px);box-shadow:0 12px 40px #0006}
+.res .ic{font-size:54px;line-height:1}.res h2{font-size:30px;margin:6px 0;line-height:1.15}.res p{margin:0 0 16px;font-size:17px}
+.hide{display:none!important}
 .win{display:none;text-align:center;font-size:22px;font-weight:800;color:var(--good);margin-top:8px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -51,7 +68,18 @@ label{font-size:13px;color:var(--mute);display:block}
 <body>
 <main>
 <h1>Do-Re-Mi Pitch Trainer</h1>
-<p class="sub">Sing each note. Every second you stay in the green earns a star. Get 3 stars to move to the next note.</p>
+<p class="sub">Every second you stay in the green earns a star. 3 stars moves you to the next note. Fastest full scale wins!</p>
+
+<div class="card" id="board">
+  <div class="pls">
+    <div class="pl" id="pl0"><input id="name0" aria-label="Player 1 name" maxlength="14"><div class="w"><span id="wins0">0</span> <small>wins</small></div><div class="tm">This round: <b id="time0">—</b></div><div class="bs">Best: <span id="best0">—</span></div><select id="key0" aria-label="Player 1 starting note"></select></div>
+    <div class="pl" id="pl1"><input id="name1" aria-label="Player 2 name" maxlength="14"><div class="w"><span id="wins1">0</span> <small>wins</small></div><div class="tm">This round: <b id="time1">—</b></div><div class="bs">Best: <span id="best1">—</span></div><select id="key1" aria-label="Player 2 starting note"></select></div>
+  </div>
+  <div class="clock" id="clock">0.0 s</div>
+  <div class="turn" id="turnLbl"></div>
+  <ul class="hist" id="hist"></ul>
+  <div class="btns"><button id="resetScore">Reset scores</button></div>
+</div>
 
 <div class="card">
   <div class="ladder" id="ladder"></div>
@@ -91,7 +119,8 @@ label{font-size:13px;color:var(--mute);display:block}
 
 <div class="card">
   <div class="set">
-    <div><label for="key">Starting "Do"</label><select id="key"></select></div>
+    <div><label for="mode">Mode</label><select id="mode"><option value="game">2-player game</option><option value="practice">Practice</option></select></div>
+    <div id="keyWrap"><label for="key">Starting "Do"</label><select id="key"></select></div>
     <div><label for="dir">Exercise</label><select id="dir">
       <option value="up">Up: do → do</option>
       <option value="updown">Up and back down</option>
@@ -113,6 +142,7 @@ label{font-size:13px;color:var(--mute);display:block}
 </div>
 <p class="msg">100 cents = one half step. Green means you're within your chosen range of the note.</p>
 </main>
+<div class="ovl" id="ovl"><div class="res" role="dialog" aria-live="assertive"><div class="ic" id="resI">🏆</div><h2 id="resT"></h2><p id="resB"></p><button class="main" id="resOk">OK</button></div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"><div class="big">★★★</div><b id="toastMsg">Great job!</b><div id="toastSub">You're a wonderful singer!</div></div>
 
 <script>
@@ -130,15 +160,56 @@ const keyOpts=[[45,'A2 (low men)'],[48,'C3 (men)'],[50,'D3'],[52,'E3'],[53,'F3']
 keySel.innerHTML=keyOpts.map(([m,l])=>`<option value="${m}">${l}</option>`).join('');
 let saved={};try{saved=JSON.parse(localStorage.getItem('drmSettings')||'{}')}catch(e){}
 keySel.value=saved.key||'48';
-for(const k of ['dir','tol','holdT'])if(saved[k])$(k).value=saved[k];
+for(const k of ['dir','tol','holdT','mode'])if(saved[k])$(k).value=saved[k];
 if(saved.anyOct!==undefined)$('anyOct').checked=saved.anyOct;
 if(saved.autoPlay!==undefined)$('autoPlay').checked=saved.autoPlay;
-function save(){try{localStorage.setItem('drmSettings',JSON.stringify({key:keySel.value,dir:$('dir').value,tol:$('tol').value,holdT:$('holdT').value,anyOct:$('anyOct').checked,autoPlay:$('autoPlay').checked}))}catch(e){}}
+function save(){try{localStorage.setItem('drmSettings',JSON.stringify({mode:$('mode').value,key:keySel.value,dir:$('dir').value,tol:$('tol').value,holdT:$('holdT').value,anyOct:$('anyOct').checked,autoPlay:$('autoPlay').checked}))}catch(e){}}
 
 let seq=[],idx=0,stars=0,earned=[];
+// ---- 2-player game state ----
+let G={turn:0,running:false,t0:0,times:[null,null]};
+let P=[{name:'Wifey',key:60,wins:0,best:null},{name:'Husband',key:48,wins:0,best:null}],H=[];
+try{const g=JSON.parse(localStorage.getItem('drmGame')||'null');if(g&&g.P){P=g.P;H=g.H||[]}}catch(e){}
+function saveGame(){try{localStorage.setItem('drmGame',JSON.stringify({P,H}))}catch(e){}}
+const isGame=()=>$('mode').value==='game';
+const fmt=ms=>ms==null?'—':(ms/1000).toFixed(1)+' s';
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+for(const i of [0,1])$('key'+i).innerHTML=keyOpts.map(([m,l])=>`<option value="${m}">Do = ${l.split(' ')[0]}</option>`).join('');
+function renderBoard(){
+  for(const i of [0,1]){
+    if(document.activeElement!==$('name'+i))$('name'+i).value=P[i].name;
+    $('wins'+i).textContent=P[i].wins;$('wins'+i).nextElementSibling.textContent=P[i].wins===1?'win':'wins';$('time'+i).textContent=fmt(G.times[i]);$('best'+i).textContent=fmt(P[i].best);
+    $('key'+i).value=P[i].key;$('pl'+i).classList.toggle('act',G.turn===i);
+  }
+  $('turnLbl').textContent=G.turn>1?'Round over — tap Play again':P[G.turn].name+"'s turn";
+  $('hist').innerHTML=H.slice(-5).map((r,k,a)=>`<li><span>Round ${H.length-a.length+k+1}</span><span>${esc(P[0].name)} ${fmt(r[0])} · ${esc(P[1].name)} ${fmt(r[1])}</span><b>${r[2]<0?'Tie':esc(P[r[2]].name)+' won'}</b></li>`).reverse().join('');
+  updateStartLabel();
+}
+function updateStartLabel(){
+  const b=$('startBtn');
+  if(listening){b.textContent=isGame()?'Pause':'Stop listening';return}
+  if(!isGame()){b.textContent='Start listening';return}
+  b.textContent=G.turn>1?'Play again':(G.running?'Resume ':'Start ')+P[G.turn].name+"'s turn";
+}
+function newRound(){G={turn:0,running:false,t0:0,times:[null,null]};$('clock').textContent='0.0 s';buildSeq();renderBoard()}
+function finishTurn(){
+  const i=G.turn,t=G.times[i];
+  if(P[i].best==null||t<P[i].best)P[i].best=t;
+  if(i===0){
+    G.turn=1;buildSeq();$('clock').textContent='0.0 s';
+    showResult('🎤',`${P[0].name}: ${fmt(t)}`,`Great singing! Now it's ${P[1].name}'s turn. Tap Start when ready.`);
+  }else{
+    const [a,b]=G.times,w=Math.abs(a-b)<50?-1:(a<b?0:1);
+    if(w>=0)P[w].wins++;H.push([a,b,w]);G.turn=2;
+    showResult('🏆',w<0?"It's a tie!":`${P[w].name} wins!`,`${P[0].name}: ${fmt(a)} · ${P[1].name}: ${fmt(b)}. You're both wonderful singers!`);
+  }
+  saveGame();renderBoard();
+}
+function showResult(ic,t,b){$('resI').textContent=ic;$('resT').textContent=t;$('resB').textContent=b;$('ovl').classList.add('show');$('resOk').focus()}
+setInterval(()=>{if(isGame()&&G.running)$('clock').textContent=fmt(performance.now()-G.t0)},100);
 const PRAISE=[["Great job!","You're a wonderful singer!"],["Beautiful!","You're a wonderful singer!"],["Wow, right on pitch!","You're a wonderful singer!"],["Fantastic!","You're a wonderful singer!"],["Perfect note!","You're a wonderful singer!"]];
 function buildSeq(){
-  const base=+keySel.value,d=$('dir').value;
+  const base=isGame()?+P[Math.min(G.turn,1)].key:+keySel.value,d=$('dir').value;
   let s=SCALE.map((o,i)=>({m:base+o,sol:SOL_UP[i]}));
   if(d==='down')s=s.reverse();
   if(d==='updown')s=s.concat(s.slice(0,7).reverse());
@@ -170,17 +241,17 @@ async function start(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('msg').textContent='This browser can’t use the microphone here. Open the file in Chrome or Safari.';return}
   try{
     stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-  }catch(e){$('msg').textContent='Microphone blocked. Allow mic access in your browser settings and try again.';return}
+  }catch(e){$('msg').textContent='Microphone blocked. Allow mic access in your browser settings and try again.';return false}
   const src=ctx.createMediaStreamSource(stream);
   analyser=ctx.createAnalyser();analyser.fftSize=4096;src.connect(analyser);
   buf=new Float32Array(analyser.fftSize);
-  listening=true;$('startBtn').textContent='Stop listening';$('msg').textContent='Listening… sing the highlighted note.';
+  listening=true;updateStartLabel();$('msg').textContent=isGame()?'Clock is running! Pausing doesn\u2019t stop the clock.':'Listening… sing the highlighted note.';
   if($('autoPlay').checked)playNote(seq[idx].m);
-  last=performance.now();requestAnimationFrame(loop);
+  last=performance.now();requestAnimationFrame(loop);return true;
 }
 function stop(){
   listening=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
-  $('startBtn').textContent='Start listening';$('cmd').textContent='Paused';$('cmd').style.color='';
+  updateStartLabel();$('cmd').textContent='Paused';$('cmd').style.color='';
 }
 
 // autocorrelation pitch detection
@@ -230,7 +301,11 @@ function loop(now){
     $('holdBar').style.width=Math.min(100,holdMs/need*100)+'%';
     if(holdMs>=need){
       holdMs=0;stars++;drawStars();
-      if(stars>=3){earned[idx]=true;celebrate()}
+      if(stars>=3){
+        earned[idx]=true;
+        if(isGame()&&G.running&&idx===seq.length-1){G.times[G.turn]=performance.now()-G.t0;G.running=false;$('clock').textContent=fmt(G.times[G.turn]);renderBoard()}
+        celebrate();
+      }
     }
   }else{
     $('cmd').textContent='Sing "'+seq[idx].sol+'"';$('cmd').style.color='';
@@ -255,21 +330,52 @@ function celebrate(){
 function advance(){
   hist=[];holdMs=0;idx++;
   if(idx>=seq.length){
-    idx=seq.length;renderLadderDone();stop();$('cmd').textContent='Great job!';$('cmd').style.color='var(--good)';$('win').style.display='block';return;
+    idx=seq.length;renderLadderDone();stop();$('cmd').textContent='Great job!';$('cmd').style.color='var(--good)';
+    if(isGame()){if(G.turn<2&&G.times[G.turn]!=null)finishTurn();return}
+    $('win').style.display='block';return;
   }
   renderLadder();
   if(listening&&$('autoPlay').checked)setTimeout(()=>{if(listening)playNote(seq[idx].m)},300);
 }
 function renderLadderDone(){document.querySelectorAll('.step').forEach(s=>{s.classList.remove('now');s.classList.add('done')})}
 
-$('startBtn').onclick=()=>{if(listening)stop();else{if(idx>=seq.length)buildSeq();start()}};
+$('startBtn').onclick=async()=>{
+  if(listening){stop();return}
+  if(isGame()){
+    if(G.turn>1)newRound();
+    if(!G.running){buildSeq();G.times[G.turn]=null;G.running=true;G.t0=performance.now();renderBoard()}
+  }else if(idx>=seq.length)buildSeq();
+  const ok=await start();
+  if(!ok&&isGame()){G.running=false;$('clock').textContent='0.0 s';renderBoard()}
+};
 $('playBtn').onclick=()=>playNote(seq[Math.min(idx,seq.length-1)].m);
 $('skipBtn').onclick=()=>{if(idx<seq.length)advance()};
 $('prevBtn').onclick=()=>{if(idx>0){idx--;$('win').style.display='none';renderLadder();if(listening&&$('autoPlay').checked)playNote(seq[idx].m)}};
-$('resetBtn').onclick=()=>{buildSeq();if(listening&&$('autoPlay').checked)playNote(seq[0].m)};
-for(const id of ['key','dir'])$(id).onchange=()=>{save();buildSeq()};
+$('resetBtn').onclick=()=>{
+  if(isGame()){stop();if(G.turn>1){newRound();return}G.running=false;G.times[G.turn]=null;$('clock').textContent='0.0 s';buildSeq();renderBoard();$('cmd').textContent='Tap Start';return}
+  buildSeq();if(listening&&$('autoPlay').checked)playNote(seq[0].m)};
+$('resOk').onclick=()=>$('ovl').classList.remove('show');
+for(const i of [0,1]){
+  $('name'+i).oninput=e=>{P[i].name=e.target.value.trim()||(i?'Player 2':'Player 1');saveGame();renderBoard()};
+  $('key'+i).onchange=e=>{P[i].key=+e.target.value;saveGame();if(G.turn===i&&!G.running)buildSeq()};
+}
+let rsT=0;
+$('resetScore').onclick=()=>{
+  const b=$('resetScore');
+  if(b.dataset.arm){clearTimeout(rsT);delete b.dataset.arm;b.textContent='Reset scores';P.forEach(p=>{p.wins=0;p.best=null});H=[];saveGame();newRound();return}
+  b.dataset.arm='1';b.textContent='Tap again to reset';rsT=setTimeout(()=>{delete b.dataset.arm;b.textContent='Reset scores'},3000);
+};
+function applyMode(){
+  const g=isGame();
+  if(listening)stop();
+  $('board').classList.toggle('hide',!g);$('keyWrap').classList.toggle('hide',g);
+  $('prevBtn').classList.toggle('hide',g);$('skipBtn').classList.toggle('hide',g);
+  if(g)newRound();else{buildSeq();updateStartLabel()}
+}
+$('mode').onchange=()=>{save();applyMode()};
+for(const id of ['key','dir'])$(id).onchange=()=>{save();if(!(isGame()&&G.running))buildSeq()};
 for(const id of ['tol','holdT','anyOct','autoPlay'])$(id).onchange=save;
-buildSeq();
+applyMode();
 }
 </script>
 </body>
