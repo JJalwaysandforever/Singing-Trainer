@@ -47,7 +47,7 @@ label{font-size:13px;color:var(--mute);display:block}
 .pls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .pl{border-radius:14px;padding:10px 8px;background:light-dark(#f4f1fa,#2a2637);border:3px solid transparent;text-align:center}
 .pl.act{border-color:var(--acc);background:light-dark(#ebe5fb,#2f2848)}
-.pl input{font:inherit;font-weight:800;font-size:18px;width:100%;text-align:center;border:0;background:transparent;color:var(--ink);min-height:38px;border-radius:8px}
+.pl input{font:inherit;font-weight:800;font-size:14px;letter-spacing:-.2px;padding:0 1px;width:100%;text-align:center;border:0;background:transparent;color:var(--ink);min-height:38px;border-radius:8px}
 .pl input:focus{outline:2px solid var(--acc)}
 .pl .w{font-size:34px;font-weight:800;line-height:1}.pl .w small{font-size:13px;font-weight:500;color:var(--mute)}
 .pl .tm{font-size:14px;margin-top:6px;white-space:nowrap}.pl .bs{font-size:13px;color:var(--mute);white-space:nowrap}
@@ -61,6 +61,9 @@ label{font-size:13px;color:var(--mute);display:block}
 .res{background:var(--card);border-radius:22px;padding:24px;text-align:center;width:min(92vw,400px);box-shadow:0 12px 40px #0006}
 .res .ic{font-size:54px;line-height:1}.res h2{font-size:30px;margin:6px 0;line-height:1.15}.res p{margin:0 0 16px;font-size:17px}
 .hide{display:none!important}
+.lvl{margin-bottom:12px}.lvl select{font-weight:700}
+.ladder.lyr .step b{font-size:15px;white-space:nowrap}
+.lyric{text-align:center;font-size:17px;color:var(--mute);margin-top:4px}.lyric mark{background:none;color:var(--ink);font-weight:800;text-decoration:underline 3px var(--acc);text-underline-offset:4px}
 .win{display:none;text-align:center;font-size:22px;font-weight:800;color:var(--good);margin-top:8px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -68,12 +71,12 @@ label{font-size:13px;color:var(--mute);display:block}
 <body>
 <main>
 <h1>Do-Re-Mi Pitch Trainer</h1>
-<p class="sub">Every second you stay in the green earns a star. 3 stars moves you to the next note. Fastest full scale wins!</p>
+<p class="sub">Every second you stay in the green earns a star. 3 stars moves you to the next note. Fastest time wins!</p>
 
 <div class="card" id="board">
   <div class="pls">
-    <div class="pl" id="pl0"><input id="name0" aria-label="Player 1 name" maxlength="14"><div class="w"><span id="wins0">0</span> <small>wins</small></div><div class="tm">This round: <b id="time0">—</b></div><div class="bs">Best: <span id="best0">—</span></div><select id="key0" aria-label="Player 1 starting note"></select></div>
-    <div class="pl" id="pl1"><input id="name1" aria-label="Player 2 name" maxlength="14"><div class="w"><span id="wins1">0</span> <small>wins</small></div><div class="tm">This round: <b id="time1">—</b></div><div class="bs">Best: <span id="best1">—</span></div><select id="key1" aria-label="Player 2 starting note"></select></div>
+    <div class="pl" id="pl0"><input id="name0" aria-label="Player 1 name" maxlength="22"><div class="w"><span id="wins0">0</span> <small>wins</small></div><div class="tm">This round: <b id="time0">—</b></div><div class="bs">Best: <span id="best0">—</span></div><select id="key0" aria-label="Player 1 starting note"></select></div>
+    <div class="pl" id="pl1"><input id="name1" aria-label="Player 2 name" maxlength="22"><div class="w"><span id="wins1">0</span> <small>wins</small></div><div class="tm">This round: <b id="time1">—</b></div><div class="bs">Best: <span id="best1">—</span></div><select id="key1" aria-label="Player 2 starting note"></select></div>
   </div>
   <div class="clock" id="clock">0.0 s</div>
   <div class="turn" id="turnLbl"></div>
@@ -82,7 +85,12 @@ label{font-size:13px;color:var(--mute);display:block}
 </div>
 
 <div class="card">
+  <div class="lvl"><label for="level">Game</label><select id="level">
+    <option value="scale">Level 1: Do-Re-Mi scale</option>
+    <option value="grace">Level 2: Amazing Grace</option>
+  </select></div>
   <div class="ladder" id="ladder"></div>
+  <div class="lyric hide" id="lyric"></div>
   <div class="target"><div class="sol" id="tSol">Do</div><div class="nm" id="tName">C4 · 261.6 Hz</div></div>
   <div class="gauge">
     <svg viewBox="0 0 400 230" aria-label="Pitch meter">
@@ -108,6 +116,7 @@ label{font-size:13px;color:var(--mute);display:block}
   <div class="btns">
     <button class="main" id="startBtn">Start listening</button>
     <button id="playBtn">▶ Hear note</button>
+    <button id="playAll">▶ Hear it all</button>
   </div>
   <div class="btns">
     <button id="prevBtn">◀ Back</button>
@@ -142,7 +151,7 @@ label{font-size:13px;color:var(--mute);display:block}
 </div>
 <p class="msg">100 cents = one half step. Green means you're within your chosen range of the note.</p>
 </main>
-<div class="ovl" id="ovl"><div class="res" role="dialog" aria-live="assertive"><div class="ic" id="resI">🏆</div><h2 id="resT"></h2><p id="resB"></p><button class="main" id="resOk">OK</button></div></div>
+<div class="ovl" id="ovl"><div class="res" role="dialog" aria-live="assertive"><div class="ic" id="resI">🏆</div><h2 id="resT"></h2><p id="resB"></p><button class="main" id="resNext">Next: Amazing Grace</button><div style="height:8px"></div><button id="resOk">OK</button></div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"><div class="big">★★★</div><b id="toastMsg">Great job!</b><div id="toastSub">You're a wonderful singer!</div></div>
 
 <script>
@@ -160,16 +169,22 @@ const keyOpts=[[45,'A2 (low men)'],[48,'C3 (men)'],[50,'D3'],[52,'E3'],[53,'F3']
 keySel.innerHTML=keyOpts.map(([m,l])=>`<option value="${m}">${l}</option>`).join('');
 let saved={};try{saved=JSON.parse(localStorage.getItem('drmSettings')||'{}')}catch(e){}
 keySel.value=saved.key||'48';
-for(const k of ['dir','tol','holdT','mode'])if(saved[k])$(k).value=saved[k];
+for(const k of ['dir','tol','holdT','mode','level'])if(saved[k])$(k).value=saved[k];
 if(saved.anyOct!==undefined)$('anyOct').checked=saved.anyOct;
 if(saved.autoPlay!==undefined)$('autoPlay').checked=saved.autoPlay;
-function save(){try{localStorage.setItem('drmSettings',JSON.stringify({mode:$('mode').value,key:keySel.value,dir:$('dir').value,tol:$('tol').value,holdT:$('holdT').value,anyOct:$('anyOct').checked,autoPlay:$('autoPlay').checked}))}catch(e){}}
+function save(){try{localStorage.setItem('drmSettings',JSON.stringify({level:$('level').value,mode:$('mode').value,key:keySel.value,dir:$('dir').value,tol:$('tol').value,holdT:$('holdT').value,anyOct:$('anyOct').checked,autoPlay:$('autoPlay').checked}))}catch(e){}}
 
 let seq=[],idx=0,stars=0,earned=[];
+// Amazing Grace (tune "New Britain", public domain), first line. [semitones from Do, syllable, solfege, beats]
+const GRACE=[[-5,'A-','Sol',1],[0,'maz-','Do',2],[4,'ing','Mi',.5],[0,'(ing)','Do',.5],[4,'grace,','Mi',2],[2,'how','Re',1],[0,'sweet','Do',2],[-3,'the','La',1],[-5,'sound','Sol',3]];
+const LEVELS={scale:'Do-Re-Mi scale',grace:'Amazing Grace'};
+const lvl=()=>$('level').value;
 // ---- 2-player game state ----
 let G={turn:0,running:false,t0:0,times:[null,null]};
-let P=[{name:'Wifey',key:60,wins:0,best:null},{name:'Husband',key:48,wins:0,best:null}],H=[];
+let P=[{name:'Michael Jackson',key:48,wins:0,bests:{}},{name:'Whitney Houston',key:60,wins:0,bests:{}}],H=[];
 try{const g=JSON.parse(localStorage.getItem('drmGame')||'null');if(g&&g.P){P=g.P;H=g.H||[]}}catch(e){}
+if(P[0].name==='Wifey')P[0].name='Michael Jackson';if(P[1].name==='Husband')P[1].name='Whitney Houston';
+P.forEach(p=>{if(!p.bests){p.bests={};if(p.best!=null)p.bests.scale=p.best}delete p.best});
 function saveGame(){try{localStorage.setItem('drmGame',JSON.stringify({P,H}))}catch(e){}}
 const isGame=()=>$('mode').value==='game';
 const fmt=ms=>ms==null?'—':(ms/1000).toFixed(1)+' s';
@@ -178,11 +193,11 @@ for(const i of [0,1])$('key'+i).innerHTML=keyOpts.map(([m,l])=>`<option value="$
 function renderBoard(){
   for(const i of [0,1]){
     if(document.activeElement!==$('name'+i))$('name'+i).value=P[i].name;
-    $('wins'+i).textContent=P[i].wins;$('wins'+i).nextElementSibling.textContent=P[i].wins===1?'win':'wins';$('time'+i).textContent=fmt(G.times[i]);$('best'+i).textContent=fmt(P[i].best);
+    $('wins'+i).textContent=P[i].wins;$('wins'+i).nextElementSibling.textContent=P[i].wins===1?'win':'wins';$('time'+i).textContent=fmt(G.times[i]);$('best'+i).textContent=fmt(P[i].bests[lvl()]);
     $('key'+i).value=P[i].key;$('pl'+i).classList.toggle('act',G.turn===i);
   }
   $('turnLbl').textContent=G.turn>1?'Round over — tap Play again':P[G.turn].name+"'s turn";
-  $('hist').innerHTML=H.slice(-5).map((r,k,a)=>`<li><span>Round ${H.length-a.length+k+1}</span><span>${esc(P[0].name)} ${fmt(r[0])} · ${esc(P[1].name)} ${fmt(r[1])}</span><b>${r[2]<0?'Tie':esc(P[r[2]].name)+' won'}</b></li>`).reverse().join('');
+  $('hist').innerHTML=H.slice(-5).map((r,k,a)=>`<li><span>Round ${H.length-a.length+k+1}${r[3]==='grace'?' · Amazing Grace':' · Scale'}</span><span>${esc(P[0].name)} ${fmt(r[0])} · ${esc(P[1].name)} ${fmt(r[1])}</span><b>${r[2]<0?'Tie':esc(P[r[2]].name)+' won'}</b></li>`).reverse().join('');
   updateStartLabel();
 }
 function updateStartLabel(){
@@ -194,33 +209,42 @@ function updateStartLabel(){
 function newRound(){G={turn:0,running:false,t0:0,times:[null,null]};$('clock').textContent='0.0 s';buildSeq();renderBoard()}
 function finishTurn(){
   const i=G.turn,t=G.times[i];
-  if(P[i].best==null||t<P[i].best)P[i].best=t;
+  const L=lvl();if(P[i].bests[L]==null||t<P[i].bests[L])P[i].bests[L]=t;
   if(i===0){
     G.turn=1;buildSeq();$('clock').textContent='0.0 s';
     showResult('🎤',`${P[0].name}: ${fmt(t)}`,`Great singing! Now it's ${P[1].name}'s turn. Tap Start when ready.`);
   }else{
     const [a,b]=G.times,w=Math.abs(a-b)<50?-1:(a<b?0:1);
-    if(w>=0)P[w].wins++;H.push([a,b,w]);G.turn=2;
-    showResult('🏆',w<0?"It's a tie!":`${P[w].name} wins!`,`${P[0].name}: ${fmt(a)} · ${P[1].name}: ${fmt(b)}. You're both wonderful singers!`);
+    if(w>=0)P[w].wins++;H.push([a,b,w,lvl()]);G.turn=2;
+    showResult('🏆',w<0?"It's a tie!":`${P[w].name} wins!`,`${LEVELS[lvl()]} — ${P[0].name}: ${fmt(a)} · ${P[1].name}: ${fmt(b)}. You're both wonderful singers!`);
   }
   saveGame();renderBoard();
 }
-function showResult(ic,t,b){$('resI').textContent=ic;$('resT').textContent=t;$('resB').textContent=b;$('ovl').classList.add('show');$('resOk').focus()}
+function showResult(ic,t,b){$('resI').textContent=ic;$('resT').textContent=t;$('resB').textContent=b;
+  const nx=G.turn>1&&lvl()==='scale';$('resNext').classList.toggle('hide',!nx);
+  $('ovl').classList.add('show');(nx?$('resNext'):$('resOk')).focus()}
 setInterval(()=>{if(isGame()&&G.running)$('clock').textContent=fmt(performance.now()-G.t0)},100);
 const PRAISE=[["Great job!","You're a wonderful singer!"],["Beautiful!","You're a wonderful singer!"],["Wow, right on pitch!","You're a wonderful singer!"],["Fantastic!","You're a wonderful singer!"],["Perfect note!","You're a wonderful singer!"]];
 function buildSeq(){
   const base=isGame()?+P[Math.min(G.turn,1)].key:+keySel.value,d=$('dir').value;
-  let s=SCALE.map((o,i)=>({m:base+o,sol:SOL_UP[i]}));
-  if(d==='down')s=s.reverse();
-  if(d==='updown')s=s.concat(s.slice(0,7).reverse());
+  let s;
+  if(lvl()==='grace')s=GRACE.map(([o,l,so,bt])=>({m:base+o,sol:so,lyr:l,bt}));
+  else{
+    s=SCALE.map((o,i)=>({m:base+o,sol:SOL_UP[i],bt:1}));
+    if(d==='down')s=s.reverse();
+    if(d==='updown')s=s.concat(s.slice(0,7).reverse());
+  }
   seq=s;idx=0;earned=[];$('win').style.display='none';renderLadder();
 }
 function renderLadder(){
-  $('ladder').style.gridTemplateColumns=`repeat(${Math.min(seq.length,8)},1fr)`;
-  $('ladder').innerHTML=seq.map((n,i)=>`<div class="step ${i<idx?'done':''} ${i===idx?'now':''}"><b>${n.sol}</b><small>${midiName(n.m)}</small>${earned[i]?'<small class="st">★★★</small>':''}</div>`).join('');
+  const song=lvl()==='grace';
+  $('ladder').style.gridTemplateColumns=`repeat(${song?5:Math.min(seq.length,8)},minmax(0,1fr))`;
+  $('ladder').classList.toggle('lyr',song);$('lyric').classList.toggle('hide',!song);
+  if(song){let out='',prevHy=false;seq.forEach((n,i)=>{if(n.lyr==='(ing)')return;const hi=i===idx||(seq[i+1]&&seq[i+1].lyr==='(ing)'&&idx===i+1);const w=esc(n.lyr.replace(/-$/,''));out+=(out&&!prevHy?' ':'')+(hi?`<mark>${w}</mark>`:w);prevHy=n.lyr.endsWith('-')});$('lyric').innerHTML=out}
+  $('ladder').innerHTML=seq.map((n,i)=>`<div class="step ${i<idx?'done':''} ${i===idx?'now':''}"><b>${n.lyr?esc(n.lyr.replace(/[-(),]/g,'')):n.sol}</b><small>${n.lyr?n.sol:midiName(n.m)}</small>${earned[i]?'<small class="st">★★★</small>':''}</div>`).join('');
   const t=seq[Math.min(idx,seq.length-1)];
-  $('tSol').textContent=t.sol;
-  $('tName').textContent=`${midiName(t.m)} · ${midiToHz(t.m).toFixed(1)} Hz`;
+  $('tSol').textContent=t.lyr?t.lyr.replace(/[-(),]/g,''):t.sol;
+  $('tName').textContent=`${t.lyr?t.sol+' · ':''}${midiName(t.m)} · ${midiToHz(t.m).toFixed(1)} Hz`;
   holdMs=0;stars=0;drawStars();$('holdBar').style.width='0%';
 }
 function drawStars(){[...$('stars').children].forEach((el,i)=>el.classList.toggle('on',i<stars))}
@@ -235,6 +259,18 @@ function playNote(m,dur=1.0){
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.35,t+.04);g.gain.setValueAtTime(.35,t+dur-.15);g.gain.linearRampToValueAtTime(0,t+dur);
   o.start(t);o2.start(t);o.stop(t+dur+.05);o2.stop(t+dur+.05);
   playingUntil=performance.now()+dur*1000+250; // ignore mic while tone plays
+}
+function playAll(){
+  const c=ensureCtx(),beat=lvl()==='grace'?.55:.5;let t=c.currentTime+.05;
+  for(const n of seq){const d=n.bt*beat;tone(n.m,t,d*.95);t+=d}
+  playingUntil=performance.now()+(t-c.currentTime)*1000+250;
+}
+function tone(m,t,dur){
+  const c=ctx,o=c.createOscillator(),o2=c.createOscillator(),g=c.createGain(),g2=c.createGain();
+  o.type='triangle';o.frequency.value=midiToHz(m);o2.type='sine';o2.frequency.value=midiToHz(m)*2;g2.gain.value=.15;
+  o2.connect(g2).connect(g);o.connect(g).connect(c.destination);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.3,t+.03);g.gain.setValueAtTime(.3,t+Math.max(.05,dur-.08));g.gain.linearRampToValueAtTime(0,t+dur);
+  o.start(t);o2.start(t);o.stop(t+dur+.05);o2.stop(t+dur+.05);
 }
 async function start(){
   ensureCtx();
@@ -308,7 +344,7 @@ function loop(now){
       }
     }
   }else{
-    $('cmd').textContent='Sing "'+seq[idx].sol+'"';$('cmd').style.color='';
+    $('cmd').textContent='Sing "'+(seq[idx].lyr?seq[idx].lyr.replace(/[-(),]/g,''):seq[idx].sol)+'"';$('cmd').style.color='';
     $('heard').textContent='Hearing: —';$('cents').textContent='— cents';setNeedle(0,true);
     holdMs=Math.max(0,holdMs-dt);$('holdBar').style.width=Math.min(100,holdMs/+$('holdT').value*100)+'%';
   }
@@ -355,6 +391,15 @@ $('resetBtn').onclick=()=>{
   if(isGame()){stop();if(G.turn>1){newRound();return}G.running=false;G.times[G.turn]=null;$('clock').textContent='0.0 s';buildSeq();renderBoard();$('cmd').textContent='Tap Start';return}
   buildSeq();if(listening&&$('autoPlay').checked)playNote(seq[0].m)};
 $('resOk').onclick=()=>$('ovl').classList.remove('show');
+$('resNext').onclick=()=>{$('ovl').classList.remove('show');$('level').value='grace';levelChanged()};
+$('playAll').onclick=playAll;
+function levelChanged(){
+  save();if(listening)stop();
+  $('dir').disabled=lvl()==='grace';
+  if(isGame())newRound();else buildSeq();
+  $('cmd').textContent='Tap Start';$('cmd').style.color='';
+}
+$('level').onchange=levelChanged;
 for(const i of [0,1]){
   $('name'+i).oninput=e=>{P[i].name=e.target.value.trim()||(i?'Player 2':'Player 1');saveGame();renderBoard()};
   $('key'+i).onchange=e=>{P[i].key=+e.target.value;saveGame();if(G.turn===i&&!G.running)buildSeq()};
@@ -362,7 +407,7 @@ for(const i of [0,1]){
 let rsT=0;
 $('resetScore').onclick=()=>{
   const b=$('resetScore');
-  if(b.dataset.arm){clearTimeout(rsT);delete b.dataset.arm;b.textContent='Reset scores';P.forEach(p=>{p.wins=0;p.best=null});H=[];saveGame();newRound();return}
+  if(b.dataset.arm){clearTimeout(rsT);delete b.dataset.arm;b.textContent='Reset scores';P.forEach(p=>{p.wins=0;p.bests={}});H=[];saveGame();newRound();return}
   b.dataset.arm='1';b.textContent='Tap again to reset';rsT=setTimeout(()=>{delete b.dataset.arm;b.textContent='Reset scores'},3000);
 };
 function applyMode(){
@@ -370,6 +415,7 @@ function applyMode(){
   if(listening)stop();
   $('board').classList.toggle('hide',!g);$('keyWrap').classList.toggle('hide',g);
   $('prevBtn').classList.toggle('hide',g);$('skipBtn').classList.toggle('hide',g);
+  $('dir').disabled=lvl()==='grace';
   if(g)newRound();else{buildSeq();updateStartLabel()}
 }
 $('mode').onchange=()=>{save();applyMode()};
