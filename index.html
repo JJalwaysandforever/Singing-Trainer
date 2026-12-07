@@ -63,6 +63,8 @@ label{font-size:13px;color:var(--mute);display:block}
 .hide{display:none!important}
 .hwy{position:relative;height:210px;margin-top:10px;border-radius:14px;background:light-dark(#f4f1fa,#1a1724);overflow:hidden}
 .hwy canvas{position:absolute;inset:0;width:100%;height:100%}
+.studio{margin-top:12px;padding:12px;border-radius:14px;background:light-dark(#f4f1fa,#1a1724)}
+.studio .btns{margin-top:10px}button:disabled{opacity:.45;cursor:default}
 .score{text-align:center;font-size:15px;color:var(--mute);margin-top:4px}
 .lvl{margin-bottom:12px}.lvl select{font-weight:700}
 .ladder.lyr .step b{font-size:15px;white-space:nowrap}
@@ -92,11 +94,12 @@ label{font-size:13px;color:var(--mute);display:block}
     <option value="scale">Level 1: Do-Re-Mi scale</option>
     <option value="grace">Level 2: Amazing Grace</option>
     <option value="along">Level 3: Sing-along (in rhythm)</option>
+    <option value="tune">Autotune my voice</option>
   </select></div>
   <div class="ladder" id="ladder"></div>
   <div class="lyric hide" id="lyric"></div>
   <div class="hwy hide" id="hwy"><canvas id="cv"></canvas></div>
-  <div class="target"><div class="sol" id="tSol">Do</div><div class="nm" id="tName">C4 · 261.6 Hz</div></div>
+  <div class="target" id="target"><div class="sol" id="tSol">Do</div><div class="nm" id="tName">C4 · 261.6 Hz</div></div>
   <div class="gauge">
     <svg viewBox="0 0 400 230" aria-label="Pitch meter">
       <path d="M40 200 A160 160 0 0 1 113 66" stroke="#d9483b" stroke-width="26" fill="none"/>
@@ -129,6 +132,15 @@ label{font-size:13px;color:var(--mute);display:block}
     <button id="resetBtn">Restart</button>
   </div>
   <p class="msg" id="msg">Use headphones or a quiet room for best results.</p>
+  <div class="studio hide" id="studio">
+    <div class="set">
+      <div><label for="tuneSrc">What to sing</label><select id="tuneSrc"><option value="song">Amazing Grace line</option><option value="free">Anything you like</option></select></div>
+      <div><label for="tuneStr">Autotune strength</label><select id="tuneStr"><option value="0.75">Natural</option><option value="1">Full robot</option></select></div>
+    </div>
+    <div class="btns"><button id="pOrig" disabled>▶ My voice</button><button class="main" id="pTuned" disabled>▶ Autotuned</button></div>
+    <div class="btns"><button id="pMix" disabled>▶ Autotuned + music</button><button id="pStop" disabled>■ Stop</button></div>
+    <p class="msg" id="tuneMsg">Tap Record and sing. Then hear your voice moved onto the right notes.</p>
+  </div>
 </div>
 
 <div class="card">
@@ -180,18 +192,19 @@ const keyOpts=[[45,'A2 (low men)'],[48,'C3 (men)'],[50,'D3'],[52,'E3'],[53,'F3']
 keySel.innerHTML=keyOpts.map(([m,l])=>`<option value="${m}">${l}</option>`).join('');
 let saved={};try{saved=JSON.parse(localStorage.getItem('drmSettings')||'{}')}catch(e){}
 keySel.value=saved.key||'48';
-for(const k of ['dir','tol','holdT','mode','level','tempo'])if(saved[k])$(k).value=saved[k];
+for(const k of ['dir','tol','holdT','mode','level','tempo','tuneSrc','tuneStr'])if(saved[k])$(k).value=saved[k];
 if(saved.anyOct!==undefined)$('anyOct').checked=saved.anyOct;
 if(saved.autoPlay!==undefined)$('autoPlay').checked=saved.autoPlay;
 if(saved.guide!==undefined)$('guide').checked=saved.guide;
-function save(){try{localStorage.setItem('drmSettings',JSON.stringify({guide:$('guide').checked,tempo:$('tempo').value,level:$('level').value,mode:$('mode').value,key:keySel.value,dir:$('dir').value,tol:$('tol').value,holdT:$('holdT').value,anyOct:$('anyOct').checked,autoPlay:$('autoPlay').checked}))}catch(e){}}
+function save(){try{localStorage.setItem('drmSettings',JSON.stringify({tuneSrc:$('tuneSrc').value,tuneStr:$('tuneStr').value,guide:$('guide').checked,tempo:$('tempo').value,level:$('level').value,mode:$('mode').value,key:keySel.value,dir:$('dir').value,tol:$('tol').value,holdT:$('holdT').value,anyOct:$('anyOct').checked,autoPlay:$('autoPlay').checked}))}catch(e){}}
 
 let seq=[],idx=0,stars=0,earned=[];
 // Amazing Grace (tune "New Britain", public domain), first line. [semitones from Do, syllable, solfege, beats]
 const GRACE=[[-5,'A-','Sol',1],[0,'maz-','Do',2],[4,'ing','Mi',.5],[0,'(ing)','Do',.5],[4,'grace,','Mi',2],[2,'how','Re',1],[0,'sweet','Do',2],[-3,'the','La',1],[-5,'sound','Sol',3]];
-const LEVELS={scale:'Do-Re-Mi scale',grace:'Amazing Grace',along:'Amazing Grace sing-along'};
+const LEVELS={scale:'Do-Re-Mi scale',grace:'Amazing Grace',along:'Amazing Grace sing-along',tune:'Autotune'};
 const NEXT={scale:'grace',grace:'along'};
-const isSong=()=>lvl()!=='scale',isAlong=()=>lvl()==='along';
+const isTune=()=>lvl()==='tune',isFree=()=>isTune()&&$('tuneSrc').value==='free';
+const isSong=()=>lvl()!=='scale',isAlong=()=>lvl()==='along'||(isTune()&&!isFree());
 const lvl=()=>$('level').value;
 // ---- 2-player game state ----
 let G={turn:0,running:false,t0:0,times:[null,null]};
@@ -200,7 +213,7 @@ try{const g=JSON.parse(localStorage.getItem('drmGame')||'null');if(g&&g.P){P=g.P
 if(P[0].name==='Wifey')P[0].name='Michael Jackson';if(P[1].name==='Husband')P[1].name='Whitney Houston';
 P.forEach(p=>{if(!p.bests){p.bests={};if(p.best!=null)p.bests.scale=p.best}delete p.best});
 function saveGame(){try{localStorage.setItem('drmGame',JSON.stringify({P,H}))}catch(e){}}
-const isGame=()=>$('mode').value==='game';
+const isGame=()=>$('mode').value==='game'&&!isTune();
 const fmt=ms=>ms==null?'—':(ms/1000).toFixed(1)+' s';
 const fmtL=(v,L=lvl())=>L==='along'?(v==null?'—':Math.round(v)+'%'):fmt(v);
 const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -217,6 +230,7 @@ function renderBoard(){
 }
 function updateStartLabel(){
   const b=$('startBtn');
+  if(isTune()){b.textContent=listening?(isFree()?'■ Stop & autotune':'■ Stop'):'⏺ Record';return}
   if(listening){b.textContent=isAlong()?'Stop':isGame()?'Pause':'Stop listening';return}
   if(!isGame()){b.textContent=isAlong()?'Start sing-along':'Start listening';return}
   b.textContent=G.turn>1?'Play again':(G.running&&!isAlong()?'Resume ':'Start ')+P[G.turn].name+"'s turn";
@@ -254,6 +268,8 @@ function buildSeq(){
 }
 function renderLadder(){
   const song=isSong();
+  $('board').classList.toggle('hide',!isGame());$('keyWrap').classList.toggle('hide',isGame());$('studio').classList.toggle('hide',!isTune());
+  for(const id of ['ladder','lyric','target'])document.getElementById(id)&&$(id).classList.toggle('hide',isFree()||(id==='lyric'&&!isSong()));
   $('hwy').classList.toggle('hide',!isAlong());$('prevBtn').classList.toggle('hide',isGame()||isAlong());$('skipBtn').classList.toggle('hide',isGame()||isAlong());$('stars').classList.toggle('hide',isAlong());document.querySelector('.hold').classList.toggle('hide',isAlong());$('playAll').textContent=isSong()?'▶ Hear the melody':'▶ Hear it all';
   $('ladder').style.gridTemplateColumns=`repeat(${song?5:Math.min(seq.length,8)},minmax(0,1fr))`;
   $('ladder').classList.toggle('lyr',song);$('lyric').classList.toggle('hide',!song);
@@ -300,13 +316,15 @@ async function start(){
   analyser=ctx.createAnalyser();analyser.fftSize=4096;src.connect(analyser);
   buf=new Float32Array(analyser.fftSize);
   listening=true;updateStartLabel();
+  if(isTune())startRec(src);
+  if(isFree()){$('msg').textContent='Recording… sing anything, then tap Stop.';last=performance.now();requestAnimationFrame(loop);return true}
   if(isAlong()){last=performance.now();beginAlong();requestAnimationFrame(loop);return true}
   $('msg').textContent=isGame()?'Clock is running! Pausing doesn\u2019t stop the clock.':'Listening… sing the highlighted note.';
   if($('autoPlay').checked)playNote(seq[idx].m);
   last=performance.now();requestAnimationFrame(loop);return true;
 }
 function stop(){
-  listening=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
+  stopRec();listening=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
   updateStartLabel();$('cmd').textContent='Paused';$('cmd').style.color='';
 }
 
@@ -332,6 +350,7 @@ function loop(now){
   if(!listening)return;
   const dt=now-last;last=now;
   if(A.on){alongFrame(dt);if(listening)requestAnimationFrame(loop);return}
+  if(isFree()){freeFrame();requestAnimationFrame(loop);return}
   if(now<playingUntil){const cel=$('toast').classList.contains('show');$('cmd').textContent=cel?'★ Great job!':'Listen…';$('cmd').style.color=cel?'var(--good)':'';setNeedle(0,true);requestAnimationFrame(loop);return}
   analyser.getFloatTimeDomainData(buf);
   const f=detect(buf,ctx.sampleRate);
@@ -441,6 +460,7 @@ function alongFrame(dt){
   drawHwy(st);
 }
 function finishAlong(){
+  if(isTune()){A.on=false;stop();idx=seq.length;renderLadder();drawHwy(A.total+.3);processTune();return}
   A.on=false;
   const fr=A.fr.reduce((a,b)=>a+b,0),score=fr?100*A.ok.reduce((a,b)=>a+b,0)/fr:0;
   earned=A.fr.map((f,i)=>{const r=f?A.ok[i]/f:0;return r>=.6?3:r>=.4?2:r>=.2?1:0});
@@ -471,9 +491,93 @@ function drawHwy(st){
   for(const p of A.trail){if(p.t<st-1.6||p.t>st)continue;g.fillStyle=p.ok?'#1e9e63':'#d9483b';g.beginPath();g.arc(x(p.t),y(p.m),3,0,7);g.fill()}
   g.fillStyle='#e8a317';g.fillRect(W*.25-1,0,2,H);
 }
+// ---- autotune: record, track pitch, shift with PSOLA ----
+let REC={proc:null,chunks:[],start:0},TUNE={x:null,y:null,f0:null,sr:48000,src:null,off:0,song:false};
+function startRec(src){
+  REC.chunks=[];REC.start=ctx.currentTime;
+  const pr=ctx.createScriptProcessor(4096,1,1),z=ctx.createGain();z.gain.value=0;
+  pr.onaudioprocess=e=>{if(listening)REC.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)))};
+  src.connect(pr);pr.connect(z).connect(ctx.destination);REC.proc=pr;
+  ['pOrig','pTuned','pMix'].forEach(id=>$(id).disabled=true);
+}
+function stopRec(){if(REC.proc){try{REC.proc.disconnect()}catch(e){}REC.proc=null}}
+function freeFrame(){
+  analyser.getFloatTimeDomainData(buf);const f=detect(buf,ctx.sampleRate);
+  if(f<=0){$('cmd').textContent='Recording…';$('cmd').style.color='';setNeedle(0,true);return}
+  const sm=69+12*Math.log2(f/440),t=nearestScale(sm),c=(sm-t)*100;
+  setNeedle(c,false);$('cmd').textContent='● '+midiName(t);$('cmd').style.color=Math.abs(c)<=20?'var(--good)':'var(--warn)';
+  $('heard').textContent='Hearing: '+midiName(Math.round(sm));$('cents').textContent=(c>0?'+':'')+c.toFixed(0)+' cents';
+}
+function nearestScale(sm){const base=+keySel.value;let best=0,bd=99;for(let o=-48;o<=48;o++){const pc=((o%12)+12)%12;if(!SCALE.includes(pc))continue;const m=base+o,d=Math.abs(sm-m);if(d<bd){bd=d;best=m}}return best}
+async function processTune(){
+  const n=REC.chunks.reduce((a,c)=>a+c.length,0);
+  if(n<ctx.sampleRate*.5){$('tuneMsg').textContent='That was too short. Tap Record and try again.';return}
+  const x=new Float32Array(n);let o=0;for(const c of REC.chunks){x.set(c,o);o+=c.length}
+  TUNE.x=x;TUNE.sr=ctx.sampleRate;TUNE.song=!isFree();TUNE.off=TUNE.song?A.t0-REC.start:0;TUNE.notes=TUNE.song?A.notes.map((t,i)=>({...t,m:seq[i].m})):null;TUNE.seq=seq.slice();
+  $('cmd').textContent='Autotuning…';$('cmd').style.color='';
+  // pitch track on a 2x-downsampled copy, 10 ms hops, in small batches so the page stays responsive
+  const sr=TUNE.sr,hop=Math.round(sr*.01),d=new Float32Array(n>>1);for(let i=0;i<d.length;i++)d[i]=(x[2*i]+x[2*i+1])*.5;
+  const frames=Math.floor(n/hop),f0=new Float32Array(frames),W=1024;
+  for(let k=0;k<frames;k++){
+    const c=Math.floor(k*hop/2),a=c-W/2;
+    f0[k]=a<0||a+W>d.length?-1:detect(d.subarray(a,a+W),sr/2);
+    if(k%40===39){$('tuneMsg').textContent='Autotuning… '+Math.round(100*k/frames)+'%';await new Promise(r=>setTimeout(r,0))}
+  }
+  for(let k=2;k<frames-2;k++)if(f0[k]>0){const w=[f0[k-2],f0[k-1],f0[k],f0[k+1],f0[k+2]].filter(v=>v>0).sort((a,b)=>a-b);if(w.length>=3)f0[k]=w[w.length>>1]}
+  TUNE.f0=f0;TUNE.hop=hop;
+  renderTune();
+}
+function targetMidi(sm,tSec){
+  if(TUNE.song){
+    const st=tSec-TUNE.off,nt=TUNE.notes.find(q=>st>=q.s-.05&&st<q.e+.05);
+    if(nt){const d=((sm-nt.m)%12+18)%12-6;if(Math.abs(d)<=2.5)return sm-d}
+  }
+  return nearestScale(sm);
+}
+function renderTune(){
+  const x=TUNE.x,sr=TUNE.sr,f0=TUNE.f0,hop=TUNE.hop,N=x.length,str=+$('tuneStr').value;
+  // per-frame pitch ratio, smoothed (fast for robot, gentler for natural)
+  const R=new Float32Array(f0.length).fill(1),a=str>=1?.7:.2;let cs=0;
+  for(let k=0;k<f0.length;k++){
+    if(f0[k]>0){const sm=69+12*Math.log2(f0[k]/440),tg=targetMidi(sm,k*hop/sr),want=(tg-sm)*100*str;cs+=a*(want-cs);R[k]=Math.pow(2,cs/1200)}
+    else{cs*=.5;R[k]=1}
+  }
+  const fAt=t=>f0[Math.min(f0.length-1,Math.floor(t/hop))],rAt=t=>R[Math.min(R.length-1,Math.floor(t/hop))];
+  const marks=[];for(let t=0;t<N;){const f=fAt(t),T=f>0?Math.round(sr/f):Math.round(sr*.006);marks.push([t,T,f>0?rAt(t):1]);t+=T}
+  const y=new Float32Array(N),ws=new Float32Array(N);let ai=0;
+  for(let ts=0;ts<N;){
+    while(ai<marks.length-1&&marks[ai+1][0]<=ts)ai++;
+    const m=(ai<marks.length-1&&marks[ai+1][0]-ts<ts-marks[ai][0])?marks[ai+1]:marks[ai],[at,T,r]=m,c=Math.round(ts);
+    for(let k=-T;k<T;k++){const xi=at+k,oi=c+k;if(xi<0||xi>=N||oi<0||oi>=N)continue;const w=.5-.5*Math.cos(Math.PI*(k+T)/T);y[oi]+=x[xi]*w;ws[oi]+=w}
+    ts+=T/r;
+  }
+  let pk=0,px=0;for(let i=0;i<N;i++){y[i]/=Math.max(ws[i],.3);pk=Math.max(pk,Math.abs(y[i]));px=Math.max(px,Math.abs(x[i]))}
+  const gy=pk?.9/pk:1,gx=px?.9/px:1;for(let i=0;i<N;i++){y[i]*=gy}
+  TUNE.y=y;TUNE.gx=gx;
+  ['pOrig','pTuned'].forEach(id=>$(id).disabled=false);$('pMix').disabled=!TUNE.song;
+  $('cmd').textContent='Done!';$('cmd').style.color='var(--good)';
+  $('tuneMsg').textContent=TUNE.song?'Compare "My voice" with "Autotuned". "+ music" plays it with the melody.':'Compare "My voice" with "Autotuned". It moves each note to the nearest do-re-mi note.';
+}
+let playing=[];
+function stopPlay(){playing.forEach(o=>{try{o.stop()}catch(e){}});playing=[];$('pStop').disabled=true}
+function playBuf(data,gain,withMusic){
+  stopPlay();const c=ensureCtx(),b=c.createBuffer(1,data.length,TUNE.sr);b.copyToChannel?b.copyToChannel(data,0):b.getChannelData(0).set(data);
+  const s=c.createBufferSource(),g=c.createGain();g.gain.value=gain;s.buffer=b;s.connect(g).connect(c.destination);
+  const t0=c.currentTime+.1;s.start(t0);playing.push(s);
+  if(withMusic)TUNE.seq.forEach((n,i)=>playing.push(...tone(TUNE.notes[i].m,t0+TUNE.off+TUNE.notes[i].s,(TUNE.notes[i].e-TUNE.notes[i].s)*.95)));
+  s.onended=()=>{$('pStop').disabled=true};$('pStop').disabled=false;
+}
+$('pOrig').onclick=()=>TUNE.x&&playBuf(TUNE.x,TUNE.gx,false);
+$('pTuned').onclick=()=>TUNE.y&&playBuf(TUNE.y,1,false);
+$('pMix').onclick=()=>TUNE.y&&playBuf(TUNE.y,1,true);
+$('pStop').onclick=stopPlay;
+$('tuneStr').onchange=()=>{save();if(TUNE.f0)renderTune()};
+$('tuneSrc').onchange=()=>{save();if(listening){if(A.on)abortAlong();stop()}buildSeq();updateStartLabel()};
 const hwyRO=new ResizeObserver(()=>{if(isAlong()&&!A.on)drawHwy(-1.2)});hwyRO.observe($('cv'));
 $('startBtn').onclick=async()=>{
-  if(listening){if(A.on)abortAlong();stop();return}
+  if(listening){
+    if(A.on){abortAlong();stop();return}
+    const fr=isFree();stop();if(fr)processTune();return}
   if(isGame()){
     if(G.turn>1)newRound();
     if(!G.running||isAlong()){buildSeq();G.times[G.turn]=null;G.running=true;G.t0=performance.now();renderBoard()}
