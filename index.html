@@ -37,6 +37,13 @@ label{font-size:13px;color:var(--mute);display:block}
 .chk{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink);margin-top:10px}
 .chk input{width:22px;height:22px}
 .msg{text-align:center;color:var(--mute);font-size:14px;margin-top:8px}
+.stars{text-align:center;font-size:44px;letter-spacing:8px;line-height:1.1;margin-top:4px;color:light-dark(#d8d2e4,#3a3549)}
+.stars span.on{color:#f5b301;display:inline-block;animation:pop .45s ease-out}
+@keyframes pop{0%{transform:scale(.3) rotate(-30deg)}70%{transform:scale(1.35)}100%{transform:scale(1)}}
+.step small.st{display:block;color:#f5b301;font-size:11px;letter-spacing:1px}
+.toast{position:fixed;left:50%;top:22%;transform:translate(-50%,-20px) scale(.9);opacity:0;pointer-events:none;background:var(--acc);color:#fff;border-radius:22px;padding:22px 26px;text-align:center;width:min(90vw,380px);box-shadow:0 12px 40px #0005;transition:opacity .25s,transform .25s;z-index:9}
+.toast.show{opacity:1;transform:translate(-50%,0) scale(1)}
+.toast b{display:block;font-size:26px;line-height:1.15;margin:4px 0}.toast .big{font-size:40px;color:#ffd34d;letter-spacing:6px}
 .win{display:none;text-align:center;font-size:22px;font-weight:800;color:var(--good);margin-top:8px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -44,7 +51,7 @@ label{font-size:13px;color:var(--mute);display:block}
 <body>
 <main>
 <h1>Do-Re-Mi Pitch Trainer</h1>
-<p class="sub">Sing each note. Keep the needle in the green until the bar fills, and it moves to the next one.</p>
+<p class="sub">Sing each note. Every second you stay in the green earns a star. Get 3 stars to move to the next note.</p>
 
 <div class="card">
   <div class="ladder" id="ladder"></div>
@@ -66,6 +73,7 @@ label{font-size:13px;color:var(--mute);display:block}
     </svg>
   </div>
   <div class="cmd" id="cmd">Tap Start</div>
+  <div class="stars" id="stars" aria-label="Stars earned"><span>★</span><span>★</span><span>★</span></div>
   <div class="hold"><i id="holdBar"></i></div>
   <div class="info"><span id="heard">Hearing: —</span><span id="cents">— cents</span></div>
   <div class="win" id="win">🎉 You sang the whole scale!</div>
@@ -94,7 +102,7 @@ label{font-size:13px;color:var(--mute);display:block}
       <option value="20" selected>Normal (±20 cents)</option>
       <option value="10">Hard (±10 cents)</option>
     </select></div>
-    <div><label for="holdT">Hold the note for</label><select id="holdT">
+    <div><label for="holdT">Earn a star every</label><select id="holdT">
       <option value="500">½ second</option>
       <option value="1000" selected>1 second</option>
       <option value="2000">2 seconds</option>
@@ -105,6 +113,7 @@ label{font-size:13px;color:var(--mute);display:block}
 </div>
 <p class="msg">100 cents = one half step. Green means you're within your chosen range of the note.</p>
 </main>
+<div class="toast" id="toast" role="status" aria-live="polite"><div class="big">★★★</div><b id="toastMsg">Great job!</b><div id="toastSub">You're a wonderful singer!</div></div>
 
 <script>
 {
@@ -126,22 +135,24 @@ if(saved.anyOct!==undefined)$('anyOct').checked=saved.anyOct;
 if(saved.autoPlay!==undefined)$('autoPlay').checked=saved.autoPlay;
 function save(){try{localStorage.setItem('drmSettings',JSON.stringify({key:keySel.value,dir:$('dir').value,tol:$('tol').value,holdT:$('holdT').value,anyOct:$('anyOct').checked,autoPlay:$('autoPlay').checked}))}catch(e){}}
 
-let seq=[],idx=0;
+let seq=[],idx=0,stars=0,earned=[];
+const PRAISE=[["Great job!","You're a wonderful singer!"],["Beautiful!","You're a wonderful singer!"],["Wow, right on pitch!","You're a wonderful singer!"],["Fantastic!","You're a wonderful singer!"],["Perfect note!","You're a wonderful singer!"]];
 function buildSeq(){
   const base=+keySel.value,d=$('dir').value;
   let s=SCALE.map((o,i)=>({m:base+o,sol:SOL_UP[i]}));
   if(d==='down')s=s.reverse();
   if(d==='updown')s=s.concat(s.slice(0,7).reverse());
-  seq=s;idx=0;$('win').style.display='none';renderLadder();
+  seq=s;idx=0;earned=[];$('win').style.display='none';renderLadder();
 }
 function renderLadder(){
   $('ladder').style.gridTemplateColumns=`repeat(${Math.min(seq.length,8)},1fr)`;
-  $('ladder').innerHTML=seq.map((n,i)=>`<div class="step ${i<idx?'done':''} ${i===idx?'now':''}"><b>${n.sol}</b><small>${midiName(n.m)}</small></div>`).join('');
+  $('ladder').innerHTML=seq.map((n,i)=>`<div class="step ${i<idx?'done':''} ${i===idx?'now':''}"><b>${n.sol}</b><small>${midiName(n.m)}</small>${earned[i]?'<small class="st">★★★</small>':''}</div>`).join('');
   const t=seq[Math.min(idx,seq.length-1)];
   $('tSol').textContent=t.sol;
   $('tName').textContent=`${midiName(t.m)} · ${midiToHz(t.m).toFixed(1)} Hz`;
-  holdMs=0;$('holdBar').style.width='0%';
+  holdMs=0;stars=0;drawStars();$('holdBar').style.width='0%';
 }
+function drawStars(){[...$('stars').children].forEach((el,i)=>el.classList.toggle('on',i<stars))}
 
 // ---- audio ----
 let ctx=null,analyser=null,buf=null,stream=null,listening=false,playingUntil=0;
@@ -193,7 +204,7 @@ let hist=[],holdMs=0,last=0,silentFor=0;
 function loop(now){
   if(!listening)return;
   const dt=now-last;last=now;
-  if(now<playingUntil){$('cmd').textContent='Listen…';$('cmd').style.color='';setNeedle(0,true);requestAnimationFrame(loop);return}
+  if(now<playingUntil){const cel=$('toast').classList.contains('show');$('cmd').textContent=cel?'★ Great job!':'Listen…';$('cmd').style.color=cel?'var(--good)':'';setNeedle(0,true);requestAnimationFrame(loop);return}
   analyser.getFloatTimeDomainData(buf);
   const f=detect(buf,ctx.sampleRate);
   if(f>0){hist.push(f);if(hist.length>5)hist.shift();silentFor=0}else{silentFor+=dt;if(silentFor>250)hist=[]}
@@ -217,7 +228,10 @@ function loop(now){
     }
     const need=+$('holdT').value;
     $('holdBar').style.width=Math.min(100,holdMs/need*100)+'%';
-    if(holdMs>=need)advance();
+    if(holdMs>=need){
+      holdMs=0;stars++;drawStars();
+      if(stars>=3){earned[idx]=true;celebrate()}
+    }
   }else{
     $('cmd').textContent='Sing "'+seq[idx].sol+'"';$('cmd').style.color='';
     $('heard').textContent='Hearing: —';$('cents').textContent='— cents';setNeedle(0,true);
@@ -228,6 +242,15 @@ function loop(now){
 function setNeedle(c,idle){
   const ang=Math.max(-75,Math.min(75,c*1.5)); // ±50 cents = ±75°
   const n=$('needle');n.style.transform=`rotate(${ang}deg)`;n.style.opacity=idle?.3:1;
+}
+let toastT=0;
+function celebrate(){
+  const [a,b]=PRAISE[Math.floor(Math.random()*PRAISE.length)];
+  $('toastMsg').textContent=a;$('toastSub').textContent=b;
+  $('toast').classList.add('show');
+  try{const c=ensureCtx(),t=c.currentTime;[0,4,7,12].forEach((st,i)=>{const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=midiToHz(seq[idx].m+st+12);g.gain.setValueAtTime(0,t+i*.09);g.gain.linearRampToValueAtTime(.18,t+i*.09+.02);g.gain.linearRampToValueAtTime(0,t+i*.09+.35);o.connect(g).connect(c.destination);o.start(t+i*.09);o.stop(t+i*.09+.4)})}catch(e){}
+  playingUntil=performance.now()+1900;
+  clearTimeout(toastT);toastT=setTimeout(()=>{$('toast').classList.remove('show');advance()},1800);
 }
 function advance(){
   hist=[];holdMs=0;idx++;
