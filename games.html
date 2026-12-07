@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Singing Games</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbf7f0,#14121c);--card:light-dark(#fff,#1f1c2a);--ink:light-dark(#1c1a24,#f1eef7);--mute:light-dark(#6b6676,#a29db0);--soft:light-dark(#f4f1fa,#2a2637);--good:#1e9e63;--warn:#e8a317;--bad:#d9483b;--acc:#5b3fd6;--acc2:light-dark(#5b3fd6,#b9a8ff)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:26px;margin:4px 0 0}h2{font-size:22px;margin:0 0 4px}
+a.navl{display:inline-flex;align-items:center;min-height:44px;font-weight:700;color:var(--acc2);text-decoration:none}
+.card{background:var(--card);border-radius:18px;padding:16px;box-shadow:0 2px 14px #0001;margin-bottom:14px}
+.muted{color:var(--mute);font-size:14px;margin:0}
+button,select{font:inherit;font-size:16px;min-height:46px;border-radius:12px;border:0;padding:0 14px;cursor:pointer;background:var(--soft);color:var(--ink);font-weight:600}
+button.main{background:var(--acc);color:#fff}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.row>*{flex:1 1 auto}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.chip{border:3px solid transparent;text-align:center;padding:6px;line-height:1.25}
+.chip.on{border-color:var(--acc);background:light-dark(#ebe5fb,#2f2848)}.chip small{display:block;color:var(--mute);font-weight:500;font-size:12px}
+.menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.gm{text-align:left;padding:12px;min-height:96px;display:flex;flex-direction:column;gap:2px;justify-content:flex-start}
+.gm b{font-size:17px}.gm span{font-size:13px;color:var(--mute);font-weight:500}.gm em{font-style:normal;font-size:24px}
+.gm.on{outline:3px solid var(--acc)}
+.big{font-size:44px;font-weight:800;text-align:center;line-height:1.1;font-variant-numeric:tabular-nums}
+.say{font-size:24px;font-weight:800;text-align:center;min-height:36px}
+.fig{position:relative;height:240px;border-radius:14px;background:var(--soft);overflow:hidden;margin-top:10px}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.meter{position:relative;height:26px;border-radius:13px;margin:12px 0 4px;background:linear-gradient(90deg,#d9483b,#e8a317 30%,#1e9e63 42%,#1e9e63 58%,#e8a317 70%,#d9483b)}
+.meter i{position:absolute;top:-5px;width:6px;height:36px;border-radius:3px;background:var(--ink);left:50%;margin-left:-3px;transition:left .1s,opacity .2s}
+.mlab{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.dots{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:12px 0}
+.dots span{width:30px;height:30px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:11px;font-weight:700}
+.dots span.ok{background:var(--good);color:#fff}.dots span.now{outline:3px solid var(--acc)}.dots span.bad{background:var(--bad);color:#fff}
+.ans{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.ans button.ok{background:var(--good);color:#fff}.ans button.bad{background:var(--bad);color:#fff}
+.lb{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:14px;margin-top:10px}.lb b{text-align:right;font-variant-numeric:tabular-nums}
+.ovl{position:fixed;inset:0;background:#0008;display:none;align-items:center;justify-content:center;z-index:10;padding:16px}.ovl.show{display:flex}
+.res{background:var(--card);border-radius:22px;padding:24px;text-align:center;width:min(92vw,400px)}
+.res .ic{font-size:54px;line-height:1}.res h3{font-size:28px;margin:6px 0;line-height:1.15}.res p{margin:0 0 14px;font-size:17px}
+.res button{width:100%;margin-top:8px}
+.hide{display:none!important}
+label.chk{display:flex;align-items:center;gap:8px;font-size:15px;margin-top:10px}label.chk input{width:22px;height:22px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<a class="navl" href="index.html">← Pitch trainer</a>
+<h1>Singing Games</h1>
+<p class="muted">Pick who's singing, pick a game, and tap Start. Each player sings in their own range (their "Do" from the pitch trainer).</p>
+
+<div class="card">
+  <div class="muted">Who's singing?</div>
+  <div class="chips"><button class="chip" id="pc0"></button><button class="chip" id="pc1"></button></div>
+</div>
+
+<div class="card"><div class="menu" id="menu"></div></div>
+
+<div class="card" id="stage">
+  <h2 id="gTitle"></h2>
+  <p class="muted" id="gDesc"></p>
+  <div id="area"></div>
+  <div class="row"><button class="main" id="go">Start</button><button id="again" class="hide">▶ Hear again</button></div>
+  <div class="lb" id="lb"></div>
+</div>
+</main>
+
+<div class="ovl" id="ovl"><div class="res" role="dialog"><div class="ic" id="rI">🎉</div><h3 id="rT"></h3><p id="rB"></p>
+  <button class="main" id="rNext"></button><button id="rOk">OK</button></div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],S7=[0,2,4,5,7,9,11],SOLF=['Do','Re','Mi','Fa','Sol','La','Ti'];
+const hz=m=>440*Math.pow(2,(m-69)/12),mname=m=>NAMES[((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1);
+const deg2semi=d=>Math.floor(d/7)*12+S7[((d%7)+7)%7],solOfDeg=d=>SOLF[((d%7)+7)%7];
+const semi2sol=o=>{const i=S7.indexOf(((o%12)+12)%12);return i<0?'':SOLF[i]};
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const rnd=n=>Math.floor(Math.random()*n);
+const near=(sm,t)=>sm+12*Math.round((t-sm)/12);            // move sung pitch to the octave nearest the target
+const centsTo=(sm,t)=>(near(sm,t)-t)*100;
+
+// ---- players (shared with the pitch trainer) ----
+let P=[{name:'Michael Jackson',key:48},{name:'Whitney Houston',key:60}];
+try{const g=JSON.parse(localStorage.getItem('drmGame')||'null');if(g&&g.P)P=g.P.map(p=>({name:p.name,key:+p.key}))}catch(e){}
+let cur=0;try{cur=+(localStorage.getItem('drmGamesCur')||0)||0}catch(e){}
+let BEST={},LAST={};try{BEST=JSON.parse(localStorage.getItem('drmGamesBest')||'{}')}catch(e){}
+const saveBest=()=>{try{localStorage.setItem('drmGamesBest',JSON.stringify(BEST));localStorage.setItem('drmGamesCur',cur)}catch(e){}};
+const DO=()=>P[cur].key;
+function renderPlayers(){for(const i of [0,1]){const b=$('pc'+i);b.innerHTML=`${esc(P[i].name)}<small>Do = ${mname(P[i].key)}</small>`;b.classList.toggle('on',i===cur)}}
+for(const i of [0,1])$('pc'+i).onclick=()=>{if(running)return;cur=i;saveBest();renderPlayers();renderLB()};
+
+// ---- audio ----
+let ctx=null,analyser=null,buf=null,stream=null,srcNode=null,busyUntil=0,hist=[];
+function ensureCtx(){if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume();return ctx}
+async function micOn(ec=false){
+  ensureCtx();
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say('This browser can’t use the microphone.');return false}
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:ec,noiseSuppression:false,autoGainControl:false}})}
+  catch(e){say('Microphone blocked — allow it in your browser settings.');return false}
+  srcNode=ctx.createMediaStreamSource(stream);analyser=ctx.createAnalyser();analyser.fftSize=4096;srcNode.connect(analyser);buf=new Float32Array(4096);hist=[];return true;
+}
+function micOff(){stopRec();if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
+function detect(b,sr){
+  let n=b.length,rms=0;for(let i=0;i<n;i++)rms+=b[i]*b[i];rms=Math.sqrt(rms/n);if(rms<0.012)return -1;
+  let r1=0,r2=n-1;for(let i=0;i<n/2;i++)if(Math.abs(b[i])<.2){r1=i;break}for(let i=1;i<n/2;i++)if(Math.abs(b[n-i])<.2){r2=n-i;break}
+  const x=b.slice(r1,r2),N=x.length,c=new Float32Array(N),maxLag=Math.min(N,Math.floor(sr/60));
+  for(let l=0;l<maxLag;l++){let s=0;for(let i=0;i<N-l;i++)s+=x[i]*x[i+l];c[l]=s}
+  let d=0;while(d<maxLag-1&&c[d]>c[d+1])d++;let mv=-1,mp=-1;for(let i=d;i<maxLag;i++)if(c[i]>mv){mv=c[i];mp=i}
+  if(mp<=0||mv<c[0]*.3)return -1;let T=mp;const a=c[T-1]||0,bb=c[T],cc=c[T+1]||0,A2=(a+cc-2*bb)/2,B=(cc-a)/2;if(A2)T-=B/(2*A2);
+  const f=sr/T;return f>60&&f<1200?f:-1;
+}
+function pitch(){ // smoothed sung pitch as a MIDI number, or null
+  if(!analyser||performance.now()<busyUntil){hist=[];return null}
+  analyser.getFloatTimeDomainData(buf);const f=detect(buf,ctx.sampleRate);
+  if(f>0){hist.push(f);if(hist.length>3)hist.shift()}else hist=[];
+  if(hist.length<2)return null;const fm=[...hist].sort((a,b)=>a-b)[hist.length>>1];return 69+12*Math.log2(fm/440);
+}
+function tone(m,t,dur,gain=.3){
+  const o=ctx.createOscillator(),o2=ctx.createOscillator(),g=ctx.createGain(),g2=ctx.createGain();
+  o.type='triangle';o.frequency.value=hz(m);o2.type='sine';o2.frequency.value=hz(m)*2;g2.gain.value=.15;o2.connect(g2).connect(g);o.connect(g).connect(ctx.destination);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(gain,t+.03);g.gain.setValueAtTime(gain,t+Math.max(.05,dur-.08));g.gain.linearRampToValueAtTime(0,t+dur);
+  o.start(t);o2.start(t);o.stop(t+dur+.05);o2.stop(t+dur+.05);return [o,o2];
+}
+function playSeq(ms,dur=.55,gap=.65){ensureCtx();const t=ctx.currentTime+.08;ms.forEach((m,i)=>tone(m,t+i*gap,dur));busyUntil=performance.now()+(ms.length*gap+.35)*1000;return t}
+function click(t,acc){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=acc?1600:1100;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.06);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.08);return o}
+// recorder
+let REC={proc:null,chunks:[],start:0};
+function startRec(){REC.chunks=[];REC.start=ctx.currentTime;const pr=ctx.createScriptProcessor(4096,1,1),z=ctx.createGain();z.gain.value=0;pr.onaudioprocess=e=>REC.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));srcNode.connect(pr);pr.connect(z).connect(ctx.destination);REC.proc=pr}
+function stopRec(){if(REC.proc){try{REC.proc.disconnect()}catch(e){}REC.proc=null}}
+function recBuffer(){const n=REC.chunks.reduce((a,c)=>a+c.length,0);if(!n)return null;const b=ctx.createBuffer(1,n,ctx.sampleRate),d=b.getChannelData(0);let o=0;for(const c of REC.chunks){d.set(c,o);o+=c.length}let pk=0;for(let i=0;i<n;i++)pk=Math.max(pk,Math.abs(d[i]));if(pk)for(let i=0;i<n;i++)d[i]*=.9/pk;return b}
+let srcs=[];function playBuf(b,when,offset=0){const s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);const now=ctx.currentTime;if(when<now){offset+=now-when;when=now}s.start(when,offset);srcs.push(s);return s}
+function stopAll(){srcs.forEach(s=>{try{s.stop()}catch(e){}});srcs=[]}
+
+// ---- shared UI bits ----
+const say=(t,c='')=>{const e=$('say');if(e){e.textContent=t;e.style.color=c}};
+const meterHTML=()=>`<div class="meter"><i id="mk"></i></div><div class="mlab"><span>too low</span><span>on pitch</span><span>too high</span></div>`;
+function setMeter(c){const k=$('mk');if(!k)return;if(c==null){k.style.opacity=.25;k.style.left='50%';return}k.style.opacity=1;k.style.left=(50+Math.max(-50,Math.min(50,c))*.9)+'%'}
+function fitCanvas(cv){const W=cv.clientWidth,H=cv.clientHeight,d=window.devicePixelRatio||1;if(cv.width!==Math.round(W*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);return [g,W,H]}
+const ink=()=>getComputedStyle(document.body).color;
+
+// ---- game framework ----
+let G=null,running=false,raf=0,last=0;
+function loop(now){if(!running)return;const dt=Math.min(100,now-last);last=now;try{G.frame(dt,now)}catch(e){console.error(e)}raf=requestAnimationFrame(loop)}
+async function begin(ec=false){if(!(await micOn(ec)))return false;running=true;$('go').textContent='Stop';last=performance.now();raf=requestAnimationFrame(loop);return true}
+function end(){running=false;cancelAnimationFrame(raf);micOff();stopAll();$('go').textContent='Start';$('again').classList.add('hide')}
+function finish(score,detail,icon='🎉'){
+  end();const id=G.id,b=BEST[id]||(BEST[id]=[null,null]),fm=G.fmt;
+  let nb='';if(b[cur]==null||score>b[cur]){b[cur]=score;nb=' New personal best!'}
+  const L=LAST[id]||(LAST[id]=[null,null]);L[cur]=score;saveBest();renderLB();
+  let win='';if(L[0]!=null&&L[1]!=null){const w=L[0]===L[1]?-1:(L[0]>L[1]?0:1);win=`\n🏆 ${w<0?"It's a tie!":esc(P[w].name)+' wins this round!'} (${fm(L[0])} vs ${fm(L[1])})`;LAST[id]=[null,null]}
+  $('rI').textContent=win?'🏆':icon;$('rT').textContent=`${P[cur].name}: ${fm(score)}`;
+  $('rB').textContent=`${detail}${nb} You're a wonderful singer!${win}`;$('rB').style.whiteSpace='pre-line';
+  const other=1-cur;$('rNext').textContent=`Now ${P[other].name}'s turn`;$('rNext').onclick=()=>{cur=other;saveBest();renderPlayers();renderLB();$('ovl').classList.remove('show')};
+  $('ovl').classList.add('show');$('rNext').focus();
+}
+$('rOk').onclick=()=>$('ovl').classList.remove('show');
+function renderLB(){if(!G)return;const b=BEST[G.id]||[null,null];$('lb').innerHTML=`<span class="muted">Best scores</span><span></span>`+[0,1].map(i=>`<span>${esc(P[i].name)}</span><b>${b[i]==null?'—':esc(G.fmt(b[i]))}</b>`).join('')}
+
+// =============== GAMES ===============
+const GAMES=[];
+
+// 1. Echo Me ---------------------------------------------------
+GAMES.push({id:'echo',em:'🦜',title:'Echo Me',desc:'Listen to a short tune, then sing it back one note at a time. Each round adds a note. How long can you go?',
+  fmt:v=>v+(v===1?' note':' notes'),
+  html:()=>`<div class="dots" id="dots"></div><div class="say" id="say">Tap Start</div><p class="muted" style="text-align:center" id="heard">&nbsp;</p>`,
+  async start(){this.len=3;this.best=0;if(!(await begin()))return;$('again').classList.remove('hide');this.round()},
+  round(){
+    let d=rnd(5);const ds=[d];for(let i=1;i<this.len;i++){let nd;do{nd=d+[-2,-1,1,2][rnd(4)]}while(nd<0||nd>9);ds.push(d=nd)}
+    this.ds=ds;this.ms=ds.map(x=>DO()+deg2semi(x));this.i=0;this.lock=0;this.t=0;this.draw();this.listen();
+  },
+  listen(){playSeq(this.ms);say('Listen…','');this.t=0},
+  again(){this.listen()},
+  draw(){$('dots').innerHTML=this.ms.map((m,i)=>`<span class="${i<this.i?'ok':i===this.i?'now':''}">${i<this.i?solOfDeg(this.ds[i]):''}</span>`).join('')},
+  frame(dt,now){
+    if(now<busyUntil)return;
+    const sm=pitch(),t=this.ms[this.i];
+    if(sm==null){say(`Sing note ${this.i+1} of ${this.len}`,'');this.lock=Math.max(0,this.lock-dt)}
+    else{const c=centsTo(sm,t);$('heard').textContent='Hearing: '+(semi2sol(Math.round(near(sm,t))-DO())||mname(sm));
+      if(Math.abs(c)<=40){this.lock+=dt;say('✓ Hold it…','var(--good)')}else{this.lock=Math.max(0,this.lock-dt*.5);say(`Sing note ${this.i+1} of ${this.len}`,'')}}
+    this.t+=dt;
+    if(this.lock>=400){this.i++;this.lock=0;this.t=0;this.draw();
+      if(this.i>=this.len){this.best=this.len;say(`🎉 Got all ${this.len}!`,'var(--good)');this.len++;busyUntil=performance.now()+900;setTimeout(()=>{if(running)this.round()},900)}}
+    else if(this.t>6000){const s=$('dots').children[this.i];if(s){s.className='bad';s.textContent=solOfDeg(this.ds[this.i])}finish(this.best,this.best?`Longest tune you echoed: ${this.best} notes.`:'Keep practicing — try "Hear again" before you sing.','🦜')}
+  }});
+
+// 2. Mystery Note ------------------------------------------------
+GAMES.push({id:'mystery',em:'🕵️',title:'Mystery Note',desc:'Hear a note, then find it and hold it — no meter to help you! After you hold it, the meter shows how close you got. 5 notes, 100 points each.',
+  fmt:v=>v+' pts',
+  html:()=>`<div class="big" id="sc">0</div><p class="muted" style="text-align:center" id="rd">Note 1 of 5</p>${meterHTML()}<div class="say" id="say">Tap Start</div><div class="row"><button id="nx" class="hide main">Next note</button></div>`,
+  async start(){this.r=0;this.tot=0;this.lastD=-1;$('sc').textContent='0';if(!(await begin()))return;$('again').classList.remove('hide');$('nx').onclick=()=>this.next();this.play()},
+  play(){let d;do{d=rnd(10)}while(d===this.lastD);this.lastD=d;this.tg=DO()+deg2semi(d);this.d=d;this.frames=[];this.t=0;this.done=false;
+    $('rd').textContent=`Note ${this.r+1} of 5`;$('nx').classList.add('hide');setMeter(null);playSeq([this.tg],1.2,1.3);say('Listen…','')},
+  again(){if(!this.done){playSeq([this.tg],1.2,1.3);this.frames=[]}},
+  next(){this.r++;if(this.r>=5){finish(this.tot,`You scored ${this.tot} of 500.`,'🕵️');return}this.play()},
+  frame(dt,now){
+    if(this.done||now<busyUntil)return;
+    const sm=pitch();this.t+=dt;
+    if(sm==null){this.frames=[];say('Now sing it and hold…','')}
+    else{this.frames.push(near(sm,this.tg));if(this.frames.length>45)this.frames.shift();say('Holding…','');
+      const f=this.frames;if(f.length>=45&&Math.max(...f)-Math.min(...f)<.45){
+        const mean=f.reduce((a,b)=>a+b,0)/f.length,c=(mean-this.tg)*100,pts=Math.max(0,Math.round(100-Math.abs(c)));
+        this.tot+=pts;this.done=true;setMeter(c);$('sc').textContent=this.tot;
+        say(`${Math.abs(c)<10?'Spot on!':Math.round(Math.abs(c))+' cents '+(c<0?'flat':'sharp')} · +${pts}`,pts>=80?'var(--good)':pts>=40?'var(--warn)':'var(--bad)');
+        $('rd').textContent=`It was ${solOfDeg(this.d)} (${mname(this.tg)})`;$('nx').classList.remove('hide');$('nx').textContent=this.r>=4?'See my score':'Next note';$('nx').focus();}}
+    if(!this.done&&this.t>12000){this.done=true;say('Time’s up · +0','var(--bad)');$('rd').textContent=`It was ${solOfDeg(this.d)}`;$('nx').classList.remove('hide')}
+  }});
+
+// 3. Name That Interval -----------------------------------------
+GAMES.push({id:'interval',em:'👂',title:'Name That Interval',desc:'You’ll hear Do, then a second note. Which one was it? Then sing it for a bonus point. 8 rounds.',
+  fmt:v=>v+' pts',
+  html:()=>`<div class="big" id="sc">0</div><p class="muted" style="text-align:center" id="rd">Round 1 of 8</p><div class="ans" id="ans">${['Re','Mi','Fa','Sol','La','Ti','Do ↑'].map((n,i)=>`<button data-d="${i+1}" disabled>${n}</button>`).join('')}</div>${meterHTML()}<div class="say" id="say">Tap Start</div><div class="row"><button id="nx" class="hide main">Next</button></div>`,
+  async start(){this.r=0;this.tot=0;$('sc').textContent='0';if(!(await begin()))return;$('again').classList.remove('hide');
+    [...$('ans').children].forEach(b=>b.onclick=()=>this.answer(+b.dataset.d));$('nx').onclick=()=>this.next();this.play()},
+  play(){this.d=1+rnd(7);this.phase='ask';this.lock=0;this.t=0;$('rd').textContent=`Round ${this.r+1} of 8`;$('nx').classList.add('hide');setMeter(null);
+    [...$('ans').children].forEach(b=>{b.disabled=false;b.className=''});this.again();say('Which note was second?','')},
+  again(){playSeq([DO(),DO()+deg2semi(this.d)],.8,.95)},
+  answer(d){if(this.phase!=='ask')return;const ok=d===this.d;if(ok)this.tot++;$('sc').textContent=this.tot;
+    [...$('ans').children].forEach(b=>{b.disabled=true;if(+b.dataset.d===this.d)b.className='ok';else if(+b.dataset.d===d)b.className='bad'});
+    this.phase='sing';this.t=0;this.lock=0;say(ok?'✓ Right! Now sing it for +1':'It was '+solOfDeg(this.d)+'. Sing it for +1',ok?'var(--good)':'var(--warn)')},
+  next(){this.r++;if(this.r>=8){finish(this.tot,`You scored ${this.tot} of 16.`,'👂');return}this.play()},
+  frame(dt,now){
+    if(this.phase!=='sing'||now<busyUntil)return;
+    const tg=DO()+deg2semi(this.d),sm=pitch();this.t+=dt;
+    if(sm!=null){const c=centsTo(sm,tg);setMeter(c);if(Math.abs(c)<=40)this.lock+=dt;else this.lock=Math.max(0,this.lock-dt)}else setMeter(null);
+    if(this.lock>=500){this.tot++;$('sc').textContent=this.tot;this.phase='done';say('🎤 Bonus point!','var(--good)');$('nx').classList.remove('hide');$('nx').focus()}
+    else if(this.t>5000){this.phase='done';say('No bonus this time','var(--mute)');$('nx').classList.remove('hide');$('nx').focus()}
+  }});
+
+// 4. Siren Slide ------------------------------------------------
+GAMES.push({id:'siren',em:'🎢',title:'Siren Slide',desc:'Slide your voice up and down to ride the roller-coaster line. Stay close to it as it moves. 25 seconds.',
+  fmt:v=>Math.round(v)+'%',
+  html:()=>`<div class="big" id="sc">0%</div><div class="fig"><canvas id="cv"></canvas></div><div class="say" id="say">Tap Start</div><label class="chk"><input type="checkbox" id="sGuide"> Play a guide tone that follows the line (use headphones)</label>`,
+  path:t=>3.5+3*Math.sin(2*Math.PI*t/9)+2*Math.sin(2*Math.PI*t/4.3+1),
+  async start(){if(!(await begin()))return;this.t0=ctx.currentTime+2;this.dur=25;this.trail=[];this.ok=0;this.fr=0;this.osc=null;
+    for(let k=2;k>=1;k--)click(this.t0-k,k===2);
+    if($('sGuide').checked){const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';g.gain.value=.12;o.connect(g).connect(ctx.destination);
+      for(let t=0;t<=this.dur;t+=.05)o.frequency.setValueAtTime(hz(DO()+this.path(t)),this.t0+t);o.start(this.t0);o.stop(this.t0+this.dur);srcs.push(o)}},
+  frame(dt){
+    const st=ctx.currentTime-this.t0;
+    if(st>this.dur){finish(this.fr?100*this.ok/this.fr:0,'That’s how much of the ride you stayed on the line.','🎢');return}
+    const sm=pitch(),tg=DO()+this.path(Math.max(0,st));
+    if(st>=0){this.fr++;if(sm!=null){const m=near(sm,tg),ok=Math.abs(m-tg)<=1;if(ok)this.ok++;this.trail.push([st,m,ok])}
+      $('sc').textContent=Math.round(100*this.ok/this.fr)+'%';say(sm==null?'Sing!':Math.abs(near(sm,tg)-tg)<=1?'✓ On the line':near(sm,tg)<tg?'⬆ Higher':'⬇ Lower',sm!=null&&Math.abs(near(sm,tg)-tg)<=1?'var(--good)':'')}
+    else say('Get ready… '+Math.ceil(-st),'');
+    const [g,W,H]=fitCanvas($('cv')),lo=-2,hi=9,y=m=>H-14-(m-DO()-lo)/(hi-lo)*(H-28),pps=W/5,x=t=>W*.25+(t-st)*pps;
+    g.clearRect(0,0,W,H);g.font='12px system-ui';g.fillStyle=ink();g.globalAlpha=.5;
+    for(const o of [0,2,4,5,7]){g.fillRect(0,y(DO()+o),W,1);g.fillText(semi2sol(o),4,y(DO()+o)-6)}g.globalAlpha=1;
+    g.strokeStyle='#8f7be8';g.lineWidth=16;g.lineCap='round';g.globalAlpha=.35;g.beginPath();
+    for(let px=0;px<=W;px+=4){const t=st+(px-W*.25)/pps;if(t<0||t>this.dur)continue;const yy=y(DO()+this.path(t));px===0||g.lineTo(px,yy);g.moveTo(px,yy)}g.stroke();
+    g.globalAlpha=1;g.lineWidth=3;g.strokeStyle='#5b3fd6';g.beginPath();let first=true;
+    for(let px=0;px<=W;px+=4){const t=st+(px-W*.25)/pps;if(t<0||t>this.dur){first=true;continue}const yy=y(DO()+this.path(t));if(first){g.moveTo(px,yy);first=false}else g.lineTo(px,yy)}g.stroke();
+    for(const [t,m,ok] of this.trail){if(t<st-1.3)continue;g.fillStyle=ok?'#1e9e63':'#d9483b';g.beginPath();g.arc(x(t),Math.max(4,Math.min(H-4,y(m))),3.5,0,7);g.fill()}
+    g.fillStyle='#e8a317';g.fillRect(W*.25-1,0,2,H);
+  }});
+
+// 5. Steady Hold ------------------------------------------------
+GAMES.push({id:'hold',em:'🫁',title:'Steady Hold',desc:'Hear Do, then sing it and hold it as long and as steady as you can. The clock runs while you stay within the green.',
+  fmt:v=>v.toFixed(1)+' s',
+  html:()=>`<div class="big" id="sc">0.0 s</div>${meterHTML()}<div class="say" id="say">Tap Start</div><p class="muted" style="text-align:center" id="wb">&nbsp;</p>`,
+  async start(){if(!(await begin()))return;this.tg=DO();this.held=0;this.on=false;this.gap=0;this.cs=[];playSeq([this.tg],1.5,1.6);$('again').classList.remove('hide');say('Listen…','')},
+  again(){if(!this.on)playSeq([this.tg],1.5,1.6)},
+  frame(dt,now){
+    if(now<busyUntil)return;
+    const sm=pitch(),c=sm==null?null:centsTo(sm,this.tg);setMeter(c);
+    const good=c!=null&&Math.abs(c)<=50;
+    if(!this.on){if(good){this.on=true;$('again').classList.add('hide')}else{say('Sing Do and hold it!','');return}}
+    if(good){this.held+=dt/1000;this.gap=0;this.cs.push(c);if(this.cs.length>60)this.cs.shift()}else this.gap+=dt;
+    if(this.gap>350||this.held>=60){const sd=this.sd();finish(Math.round(this.held*10)/10,`Wobble at the end: ±${sd} cents.`,'🫁');return}
+    $('sc').textContent=this.held.toFixed(1)+' s';say(good?'Hold it…':'Back to the green!',good?'var(--good)':'var(--warn)');
+    $('wb').textContent=this.cs.length>10?'Wobble: ±'+this.sd()+' cents':' ';
+  },
+  sd(){const a=this.cs;if(!a.length)return 0;const m=a.reduce((p,q)=>p+q,0)/a.length;return Math.round(Math.sqrt(a.reduce((p,q)=>p+(q-m)**2,0)/a.length))}});
+
+// 6. Pitch Snake ------------------------------------------------
+GAMES.push({id:'snake',em:'🐍',title:'Pitch Snake',desc:'Your voice steers the snake: sing higher to go up, lower to go down. Eat the notes as they fly in. Miss 3 and it’s game over.',
+  fmt:v=>v+(v===1?' note':' notes'),
+  html:()=>`<div class="big" id="sc">0</div><div class="fig" style="height:300px"><canvas id="cv"></canvas></div><div class="say" id="say">Tap Start</div>`,
+  async start(){if(!(await begin()))return;this.rel=4;this.food=[];this.eat=0;this.miss=0;this.t=0;this.spawn=1500;this.body=[];this.speed=85;$('sc').textContent='0';say('Sing to move!','')},
+  frame(dt){
+    const sm=pitch();this.t+=dt;const [g,W,H]=fitCanvas($('cv')),lo=-5,hi=12,y=r=>H-16-(r-lo)/(hi-lo)*(H-32),hx=W*.25;
+    if(sm!=null){let r=sm-DO();r+=12*Math.round((this.rel-r)/12);r=Math.max(lo,Math.min(hi,r));this.rel+=(r-this.rel)*Math.min(1,dt/90)}
+    this.speed=85+this.eat*3;
+    this.spawn-=dt;if(this.spawn<=0){const ds=[-3,-2,-1,0,1,2,3,4,5,6,7];const d=ds[rnd(ds.length)];this.food.push({x:W+12,r:deg2semi(d),d});this.spawn=Math.max(900,1700-this.eat*40)}
+    for(const f of this.food){f.x-=this.speed*dt/1000;
+      if(!f.gone&&Math.abs(f.x-hx)<14&&Math.abs(this.rel-f.r)<.8){f.gone=1;this.eat++;$('sc').textContent=this.eat;say('Yum! '+solOfDeg(f.d),'var(--good)')}
+      if(!f.gone&&f.x<hx-16){f.gone=2;this.miss++;say(`Missed ${solOfDeg(f.d)} · ${3-this.miss} left`,'var(--bad)')}}
+    this.food=this.food.filter(f=>f.x>-20&&f.gone!==1);
+    this.body.unshift(this.rel);const len=12+this.eat*4;if(this.body.length>len)this.body.length=len;
+    g.clearRect(0,0,W,H);g.font='12px system-ui';g.fillStyle=ink();g.globalAlpha=.4;
+    for(let d=-3;d<=7;d++){const r=deg2semi(d);g.fillRect(0,y(r),W,1);g.fillText(solOfDeg(d),4,y(r)-5)}g.globalAlpha=1;
+    for(const f of this.food){g.fillStyle=f.gone===2?'#d9483b':'#e8a317';g.beginPath();g.arc(f.x,y(f.r),11,0,7);g.fill();g.fillStyle='#1c1a24';g.font='bold 10px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(solOfDeg(f.d),f.x,y(f.r));g.textAlign='start';g.textBaseline='alphabetic'}
+    const step=this.speed/60;
+    for(let i=this.body.length-1;i>=0;i--){g.fillStyle=i===0?'#1e9e63':(i%2?'#2fb879':'#25a56b');g.beginPath();g.arc(hx-i*step*.9,y(this.body[i]),i===0?11:Math.max(5,9-i*.04),0,7);g.fill()}
+    g.fillStyle='#fff';g.beginPath();g.arc(hx+4,y(this.rel)-4,3,0,7);g.fill();g.fillStyle='#000';g.beginPath();g.arc(hx+5,y(this.rel)-4,1.5,0,7);g.fill();
+    if(this.miss>=3)finish(this.eat,`Your snake ate ${this.eat} notes.`,'🐍');
+  }});
+
+// 7. Harmony Mode -----------------------------------------------
+const HSONGS={
+  grace:{name:'Amazing Grace',n:[[-5,'A-',1],[0,'maz-',2],[4,'ing',.5],[0,'(ing)',.5],[4,'grace,',2],[2,'how',1],[0,'sweet',2],[-3,'the',1],[-5,'sound',3]]},
+  twinkle:{name:'Twinkle, Twinkle',n:[[0,'Twin-'],[0,'kle'],[7,'twin-'],[7,'kle'],[9,'lit-'],[9,'tle'],[7,'star,',2],[5,'How'],[5,'I'],[4,'won-'],[4,'der'],[2,'what'],[2,'you'],[0,'are.',2]].map(a=>[a[0],a[1],a[2]||1])},
+  mary:{name:'Mary Had a Little Lamb',n:[[4,'Ma-'],[2,'ry'],[0,'had'],[2,'a'],[4,'lit-'],[4,'tle'],[4,'lamb,',2],[2,'lit-'],[2,'tle'],[2,'lamb,',2],[4,'lit-'],[7,'tle'],[7,'lamb,',2]].map(a=>[a[0],a[1],a[2]||1])}};
+const third=o=>{const oc=Math.floor(o/12),pc=((o%12)+12)%12,d=S7.indexOf(pc);return d<0?o+4:oc*12+deg2semi(d+2)};
+GAMES.push({id:'harmony',em:'🎶',title:'Harmony Mode',desc:'Two-part singing! The melody singer records first. Then the harmony singer hears that recording and sings a third higher. Then hear your duet. Headphones strongly recommended.',
+  fmt:v=>Math.round(v)+'%',
+  html:()=>`<div class="row" style="margin-top:4px"><select id="hSong" aria-label="Song">${Object.entries(HSONGS).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join('')}</select><select id="hBeat" aria-label="Speed"><option value=".9">Slow</option><option value=".7" selected>Medium</option></select></div>
+   <p class="muted" id="hWho" style="margin-top:10px"></p><div class="fig"><canvas id="cv"></canvas></div><div class="say" id="say">Tap Start to record the melody</div>
+   <div class="row"><button id="hDuet" disabled>▶ Hear our duet</button><button id="hMel" disabled>▶ Melody only</button><button id="hStop">■</button></div>`,
+  init(){this.mel=null;this.whoText();$('hSong').onchange=$('hBeat').onchange=()=>{this.mel=null;this.whoText();this.preview()};
+    $('hDuet').onclick=()=>this.playDuet(true);$('hMel').onclick=()=>this.playDuet(false);$('hStop').onclick=stopAll;setTimeout(()=>this.preview(),50)},
+  whoText(){const m=this.mel?this.mel.who:cur;$('hWho').textContent=this.mel?`Step 2: ${P[cur].name}, sing the harmony (the teal bars) while ${P[this.mel.who].name}'s melody plays.${cur===this.mel.who?' (Tip: switch singer above.)':''}`:`Step 1: ${P[m].name} records the melody (purple bars).`;$('go').textContent=running?'Stop':this.mel?'Sing harmony':'Record melody';$('hDuet').disabled=!(this.mel&&this.mel.har);$('hMel').disabled=!this.mel},
+  build(doMel,doHar){const b=+$('hBeat').value,s=HSONGS[$('hSong').value].n;let t=0;return s.map(([o,l,bt])=>{const n={s:t,e:t+bt*b,mm:doMel+o,hm:doHar+third(o),lyr:l};t=n.e;return n})},
+  preview(){if(running)return;const doM=this.mel?P[this.mel.who].key:DO();this.notes=this.build(doM,DO());this.trail=[];this.draw(-1.2,!!this.mel)},
+  async start(){
+    const harm=!!this.mel;if(!(await begin(harm)))return;this.harm=harm;
+    const doM=harm?P[this.mel.who].key:DO();this.notes=this.build(doM,DO());this.trail=[];this.ok=0;this.fr=0;
+    const b=+$('hBeat').value;this.t0=ctx.currentTime+3*b+.2;this.dur=this.notes[this.notes.length-1].e;
+    for(let k=3;k>=1;k--)click(this.t0-k*b,k===3);
+    startRec();
+    if(harm){playBuf(this.mel.buf,this.t0-this.mel.off,0);this.notes.forEach(n=>srcs.push(...tone(n.hm,this.t0+n.s,(n.e-n.s)*.95,.12)))}
+    else this.notes.forEach(n=>srcs.push(...tone(n.mm,this.t0+n.s,(n.e-n.s)*.95,.25)));
+    this.whoText();
+  },
+  stop(){end();this.whoText()},
+  frame(dt){
+    const st=ctx.currentTime-this.t0;
+    if(st>this.dur+.3){const off=this.t0-REC.start,bf=recBuffer();stopRec();
+      if(!this.harm){this.mel={buf:bf,off,who:cur};end();this.whoText();say('Melody recorded! Now switch singer for the harmony.','var(--good)');this.preview();return}
+      this.mel.har={buf:bf,off,who:cur};const sc=this.fr?100*this.ok/this.fr:0;this.whoText();finish(sc,'That’s how much of the time you held the harmony.','🎶');this.whoText();return}
+    const n=this.notes.find(q=>st>=q.s&&st<q.e),sm=pitch();
+    if(st<0)say('Get ready… '+Math.ceil(-st/+$('hBeat').value),'');
+    else if(n){const tg=this.harm?n.hm:n.mm;if(st-n.s>.08)this.fr++;
+      if(sm!=null){const m=near(sm,tg),ok=Math.abs(m-tg)<=.35;if(ok&&st-n.s>.08)this.ok++;this.trail.push([st,m,ok]);say(ok?'✓ '+(this.harm?'Harmony!':'Melody!'):m<tg?'⬆ Higher':'⬇ Lower',ok?'var(--good)':'')}
+      else say('Sing "'+n.lyr.replace(/[-(),]/g,'')+'"','')}
+    this.draw(st,this.harm);
+  },
+  draw(st,harm){
+    const cv=$('cv');if(!cv||!this.notes)return;const [g,W,H]=fitCanvas(cv),all=this.notes.flatMap(n=>[n.mm,harm?n.hm:n.mm]),lo=Math.min(...all)-2,hi=Math.max(...all)+2;
+    const y=m=>H-14-(m-lo)/(hi-lo)*(H-36),pps=W/5,x=t=>W*.25+(t-st)*pps;g.clearRect(0,0,W,H);
+    for(const n of this.notes){const a=x(n.s),b=x(n.e)-3;if(b<0||a>W)continue;const cur=st>=n.s&&st<n.e;
+      g.globalAlpha=harm?.35:1;g.fillStyle=cur&&!harm?'#5b3fd6':'#8f7be8';g.beginPath();g.rect(a,y(n.mm)-6,Math.max(4,b-a),12);g.fill();
+      if(harm){g.globalAlpha=1;g.fillStyle=cur?'#0b7f8a':'#3fb5bf';g.beginPath();g.rect(a,y(n.hm)-7,Math.max(4,b-a),14);g.fill()}
+      g.globalAlpha=1;g.fillStyle=ink();g.font=(cur?'bold ':'')+'13px system-ui';if(!n.lyr.startsWith('('))g.fillText(n.lyr.replace(/[(),]/g,''),a+2,y(harm?n.hm:n.mm)-14)}
+    for(const [t,m,ok] of this.trail||[]){if(t<st-1.5||t>st)continue;g.fillStyle=ok?'#1e9e63':'#d9483b';g.beginPath();g.arc(x(t),Math.max(4,Math.min(H-4,y(m))),3,0,7);g.fill()}
+    g.fillStyle='#e8a317';g.fillRect(W*.25-1,0,2,H);
+  },
+  playDuet(both){if(!this.mel)return;stopAll();ensureCtx();const h=both&&this.mel.har,T=ctx.currentTime+.15+Math.max(this.mel.off,h?h.off:0);
+    playBuf(this.mel.buf,T-this.mel.off);if(h)playBuf(h.buf,T-h.off)}
+});
+
+// ---- menu / stage ----
+$('menu').innerHTML=GAMES.map((g,i)=>`<button class="gm" data-i="${i}"><em>${g.em}</em><b>${esc(g.title)}</b><span>${esc(g.desc.split(/[.!?]/)[0])}</span></button>`).join('');
+function pick(i){
+  if(running){G.stop?G.stop():end()}
+  G=GAMES[i];[...$('menu').children].forEach((b,k)=>b.classList.toggle('on',k===i));
+  $('gTitle').textContent=G.em+' '+G.title;$('gDesc').textContent=G.desc;$('area').innerHTML=G.html();$('go').textContent='Start';$('again').classList.add('hide');
+  renderLB();if(G.init)G.init();try{localStorage.setItem('drmGamesPick',i)}catch(e){}
+}
+[...$('menu').children].forEach(b=>b.onclick=()=>{pick(+b.dataset.i);$('stage').scrollIntoView({behavior:'smooth',block:'start'})});
+$('go').onclick=()=>{if(running){G.stop?G.stop():end();say('Stopped. Tap Start to play again.','');return}stopAll();G.start()};
+$('again').onclick=()=>G.again&&G.again();
+for(const i of [0,1])$('pc'+i).addEventListener('click',()=>{if(G&&G.whoText){G.whoText();G.preview&&G.preview()}});
+renderPlayers();let pi=0;try{pi=+(localStorage.getItem('drmGamesPick')||0)||0}catch(e){}pick(Math.min(pi,GAMES.length-1));
+}
+</script>
+</body>
+</html>

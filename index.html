@@ -61,13 +61,15 @@ label{font-size:13px;color:var(--mute);display:block}
 .res{background:var(--card);border-radius:22px;padding:24px;text-align:center;width:min(92vw,400px);box-shadow:0 12px 40px #0006}
 .res .ic{font-size:54px;line-height:1}.res h2{font-size:30px;margin:6px 0;line-height:1.15}.res p{margin:0 0 16px;font-size:17px}
 .hide{display:none!important}
+.navl{display:inline-flex;align-items:center;min-height:44px;font-weight:700;color:light-dark(#5b3fd6,#b9a8ff);text-decoration:none}
+.ladder.lyr .step b{overflow:hidden;text-overflow:ellipsis}
 .hwy{position:relative;height:210px;margin-top:10px;border-radius:14px;background:light-dark(#f4f1fa,#1a1724);overflow:hidden}
 .hwy canvas{position:absolute;inset:0;width:100%;height:100%}
 .studio{margin-top:12px;padding:12px;border-radius:14px;background:light-dark(#f4f1fa,#1a1724)}
 .studio .btns{margin-top:10px}button:disabled{opacity:.45;cursor:default}
 .score{text-align:center;font-size:15px;color:var(--mute);margin-top:4px}
 .lvl{margin-bottom:12px}.lvl select{font-weight:700}
-.ladder.lyr .step b{font-size:15px;white-space:nowrap}
+.ladder.lyr .step b{font-size:14px;white-space:nowrap}
 .lyric{text-align:center;font-size:17px;color:var(--mute);margin-top:4px}.lyric mark{background:none;color:var(--ink);font-weight:800;text-decoration:underline 3px var(--acc);text-underline-offset:4px}
 .win{display:none;text-align:center;font-size:22px;font-weight:800;color:var(--good);margin-top:8px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -76,6 +78,7 @@ label{font-size:13px;color:var(--mute);display:block}
 <body>
 <main>
 <h1>Do-Re-Mi Pitch Trainer</h1>
+<a class="navl" href="games.html">🎮 More singing games →</a>
 <p class="sub">Every second you stay in the green earns a star. 3 stars moves you to the next note. Fastest time wins!</p>
 
 <div class="card" id="board">
@@ -92,10 +95,13 @@ label{font-size:13px;color:var(--mute);display:block}
 <div class="card">
   <div class="lvl"><label for="level">Game</label><select id="level">
     <option value="scale">Level 1: Do-Re-Mi scale</option>
-    <option value="grace">Level 2: Amazing Grace</option>
-    <option value="along">Level 3: Sing-along (in rhythm)</option>
+    <option value="grace">Level 2: Song, note by note</option>
+    <option value="along">Level 3: Song sing-along (in rhythm)</option>
+    <option value="sudden">Sudden death sing-along</option>
+    <option value="pass">Pass the song (take turns by line)</option>
     <option value="tune">Autotune my voice</option>
   </select></div>
+  <div class="lvl" id="songWrap"><label for="song">Song</label><select id="song"></select></div>
   <div class="ladder" id="ladder"></div>
   <div class="lyric hide" id="lyric"></div>
   <div class="hwy hide" id="hwy"><canvas id="cv"></canvas></div>
@@ -192,44 +198,70 @@ const keyOpts=[[45,'A2 (low men)'],[48,'C3 (men)'],[50,'D3'],[52,'E3'],[53,'F3']
 keySel.innerHTML=keyOpts.map(([m,l])=>`<option value="${m}">${l}</option>`).join('');
 let saved={};try{saved=JSON.parse(localStorage.getItem('drmSettings')||'{}')}catch(e){}
 keySel.value=saved.key||'48';
-for(const k of ['dir','tol','holdT','mode','level','tempo','tuneSrc','tuneStr'])if(saved[k])$(k).value=saved[k];
+for(const k of ['dir','tol','holdT','mode','level','tempo','tuneSrc','tuneStr','song'])if(saved[k])$(k).value=saved[k];
 if(saved.anyOct!==undefined)$('anyOct').checked=saved.anyOct;
 if(saved.autoPlay!==undefined)$('autoPlay').checked=saved.autoPlay;
 if(saved.guide!==undefined)$('guide').checked=saved.guide;
-function save(){try{localStorage.setItem('drmSettings',JSON.stringify({tuneSrc:$('tuneSrc').value,tuneStr:$('tuneStr').value,guide:$('guide').checked,tempo:$('tempo').value,level:$('level').value,mode:$('mode').value,key:keySel.value,dir:$('dir').value,tol:$('tol').value,holdT:$('holdT').value,anyOct:$('anyOct').checked,autoPlay:$('autoPlay').checked}))}catch(e){}}
+function save(){try{localStorage.setItem('drmSettings',JSON.stringify({song:$('song').value,tuneSrc:$('tuneSrc').value,tuneStr:$('tuneStr').value,guide:$('guide').checked,tempo:$('tempo').value,level:$('level').value,mode:$('mode').value,key:keySel.value,dir:$('dir').value,tol:$('tol').value,holdT:$('holdT').value,anyOct:$('anyOct').checked,autoPlay:$('autoPlay').checked}))}catch(e){}}
 
 let seq=[],idx=0,stars=0,earned=[];
-// Amazing Grace (tune "New Britain", public domain), first line. [semitones from Do, syllable, solfege, beats]
-const GRACE=[[-5,'A-','Sol',1],[0,'maz-','Do',2],[4,'ing','Mi',.5],[0,'(ing)','Do',.5],[4,'grace,','Mi',2],[2,'how','Re',1],[0,'sweet','Do',2],[-3,'the','La',1],[-5,'sound','Sol',3]];
-const LEVELS={scale:'Do-Re-Mi scale',grace:'Amazing Grace',along:'Amazing Grace sing-along',tune:'Autotune'};
+// Song library (all public domain). Each note: [semitones from Do, syllable, beats (default 1)]. "-" joins syllables; "(…)" = held over.
+const TW1=[[0,'Twin-'],[0,'kle'],[7,'twin-'],[7,'kle'],[9,'lit-'],[9,'tle'],[7,'star,',2]],TW2=[[5,'How'],[5,'I'],[4,'won-'],[4,'der'],[2,'what'],[2,'you'],[0,'are.',2]];
+const SONGS={
+  grace:{name:'Amazing Grace',lines:[[[-5,'A-'],[0,'maz-',2],[4,'ing',.5],[0,'(ing)',.5],[4,'grace,',2],[2,'how'],[0,'sweet',2],[-3,'the'],[-5,'sound',3]]]},
+  birthday:{name:'Happy Birthday',lines:[
+    [[-5,'Hap-',.75],[-5,'py',.25],[-3,'birth-'],[-5,'day'],[0,'to'],[-1,'you,',2]],
+    [[-5,'Hap-',.75],[-5,'py',.25],[-3,'birth-'],[-5,'day'],[2,'to'],[0,'you,',2]],
+    [[-5,'Hap-',.75],[-5,'py',.25],[7,'birth-'],[4,'day'],[0,'dear'],[-1,'sing-'],[-3,'er,',2]],
+    [[5,'Hap-',.75],[5,'py',.25],[4,'birth-'],[0,'day'],[2,'to'],[0,'you!',3]]]},
+  twinkle:{name:'Twinkle, Twinkle, Little Star',lines:[TW1,TW2,
+    [[7,'Up'],[7,'a-'],[5,'bove'],[5,'the'],[4,'world'],[4,'so'],[2,'high,',2]],
+    [[7,'Like'],[7,'a'],[5,'dia-'],[5,'mond'],[4,'in'],[4,'the'],[2,'sky.',2]],TW1,TW2]},
+  mary:{name:'Mary Had a Little Lamb',lines:[
+    [[4,'Ma-'],[2,'ry'],[0,'had'],[2,'a'],[4,'lit-'],[4,'tle'],[4,'lamb,',2]],
+    [[2,'lit-'],[2,'tle'],[2,'lamb,',2],[4,'lit-'],[7,'tle'],[7,'lamb,',2]],
+    [[4,'Ma-'],[2,'ry'],[0,'had'],[2,'a'],[4,'lit-'],[4,'tle'],[4,'lamb,'],[4,'its']],
+    [[2,'fleece'],[2,'was'],[4,'white'],[2,'as'],[0,'snow.',4]]]},
+  ode:{name:'Ode to Joy (Joyful, Joyful)',lines:[
+    [[4,'Joy-'],[4,'ful,'],[5,'joy-'],[7,'ful,'],[7,'we'],[5,'a-'],[4,'dore'],[2,'thee,'],[0,'God'],[0,'of'],[2,'glo-'],[4,'ry,'],[4,'Lord',1.5],[2,'of',.5],[2,'love;',2]],
+    [[4,'Hearts'],[4,'un-'],[5,'fold'],[7,'like'],[7,'flowers'],[5,'be-'],[4,'fore'],[2,'thee,'],[0,'op-'],[0,'ning'],[2,'to'],[4,'the'],[2,'sun',1.5],[0,'a-',.5],[0,'bove.',2]]]}
+};
+const SOLF={0:'Do',2:'Re',4:'Mi',5:'Fa',7:'Sol',9:'La',11:'Ti'},solOf=o=>SOLF[((o%12)+12)%12]||'';
+$('song').innerHTML=Object.entries(SONGS).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join('');
+const LEVELS={scale:'Do-Re-Mi scale',grace:'Song note by note',along:'Sing-along',sudden:'Sudden death',pass:'Pass the song',tune:'Autotune'};
+const songId=()=>$('song').value,lvlOf=k=>String(k||'').split(':')[0];
+const bestKey=()=>lvl()==='scale'?'scale':lvl()+':'+songId();
 const NEXT={scale:'grace',grace:'along'};
 const isTune=()=>lvl()==='tune',isFree=()=>isTune()&&$('tuneSrc').value==='free';
-const isSong=()=>lvl()!=='scale',isAlong=()=>lvl()==='along'||(isTune()&&!isFree());
+const isSong=()=>lvl()!=='scale',isAlong=()=>['along','sudden','pass'].includes(lvl())||(isTune()&&!isFree());
+const isPass=()=>lvl()==='pass'&&$('mode').value==='game';
 const lvl=()=>$('level').value;
 // ---- 2-player game state ----
 let G={turn:0,running:false,t0:0,times:[null,null]};
 let P=[{name:'Michael Jackson',key:48,wins:0,bests:{}},{name:'Whitney Houston',key:60,wins:0,bests:{}}],H=[];
 try{const g=JSON.parse(localStorage.getItem('drmGame')||'null');if(g&&g.P){P=g.P;H=g.H||[]}}catch(e){}
 if(P[0].name==='Wifey')P[0].name='Michael Jackson';if(P[1].name==='Husband')P[1].name='Whitney Houston';
-P.forEach(p=>{if(!p.bests){p.bests={};if(p.best!=null)p.bests.scale=p.best}delete p.best});
+P.forEach(p=>{if(!p.bests){p.bests={};if(p.best!=null)p.bests.scale=p.best}delete p.best;for(const k of ['grace','along'])if(p.bests[k]!=null){p.bests[k+':grace']=p.bests[k];delete p.bests[k]}});
 function saveGame(){try{localStorage.setItem('drmGame',JSON.stringify({P,H}))}catch(e){}}
 const isGame=()=>$('mode').value==='game'&&!isTune();
 const fmt=ms=>ms==null?'—':(ms/1000).toFixed(1)+' s';
-const fmtL=(v,L=lvl())=>L==='along'?(v==null?'—':Math.round(v)+'%'):fmt(v);
+const hiLvl=L=>['along','sudden','pass'].includes(lvlOf(L));
+const fmtL=(v,L=lvl())=>{L=lvlOf(L);if(v==null)return '—';if(L==='sudden')return v+(v===1?' note':' notes');return hiLvl(L)?Math.round(v)+'%':fmt(v)};
 const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 for(const i of [0,1])$('key'+i).innerHTML=keyOpts.map(([m,l])=>`<option value="${m}">Do = ${l.split(' ')[0]}</option>`).join('');
 function renderBoard(){
   for(const i of [0,1]){
     if(document.activeElement!==$('name'+i))$('name'+i).value=P[i].name;
-    $('wins'+i).textContent=P[i].wins;$('wins'+i).nextElementSibling.textContent=P[i].wins===1?'win':'wins';$('time'+i).textContent=fmtL(G.times[i]);$('best'+i).textContent=fmtL(P[i].bests[lvl()]);
+    $('wins'+i).textContent=P[i].wins;$('wins'+i).nextElementSibling.textContent=P[i].wins===1?'win':'wins';$('time'+i).textContent=fmtL(G.times[i]);$('best'+i).textContent=fmtL(P[i].bests[bestKey()]);
     $('key'+i).value=P[i].key;$('pl'+i).classList.toggle('act',G.turn===i);
   }
   $('turnLbl').textContent=G.turn>1?'Round over — tap Play again':P[G.turn].name+"'s turn";
-  $('hist').innerHTML=H.slice(-5).map((r,k,a)=>`<li><span>Round ${H.length-a.length+k+1}${r[3]==='along'?' · Sing-along':r[3]==='grace'?' · Amazing Grace':' · Scale'}</span><span>${esc(P[0].name)} ${fmtL(r[0],r[3])} · ${esc(P[1].name)} ${fmtL(r[1],r[3])}</span><b>${r[2]<0?'Tie':esc(P[r[2]].name)+' won'}</b></li>`).reverse().join('');
+  $('hist').innerHTML=H.slice(-5).map((r,k,a)=>`<li><span>Round ${H.length-a.length+k+1} · ${esc(LEVELS[lvlOf(r[3])]||'')}${String(r[3]).includes(':')&&SONGS[r[3].split(':')[1]]?' · '+esc(SONGS[r[3].split(':')[1]].name):''}</span><span>${esc(P[0].name)} ${fmtL(r[0],r[3])} · ${esc(P[1].name)} ${fmtL(r[1],r[3])}</span><b>${r[2]<0?'Tie':esc(P[r[2]].name)+' won'}</b></li>`).reverse().join('');
   updateStartLabel();
 }
 function updateStartLabel(){
   const b=$('startBtn');
+  if(isPass()){b.textContent=listening?'Stop':G.turn>1?'Play again':'Start the song';return}
   if(isTune()){b.textContent=listening?(isFree()?'■ Stop & autotune':'■ Stop'):'⏺ Record';return}
   if(listening){b.textContent=isAlong()?'Stop':isGame()?'Pause':'Stop listening';return}
   if(!isGame()){b.textContent=isAlong()?'Start sing-along':'Start listening';return}
@@ -238,15 +270,15 @@ function updateStartLabel(){
 function newRound(){G={turn:0,running:false,t0:0,times:[null,null]};$('clock').textContent=isAlong()?'—':'0.0 s';buildSeq();renderBoard()}
 function finishTurn(){
   const i=G.turn,t=G.times[i];
-  const L=lvl(),hiWins=L==='along';if(P[i].bests[L]==null||(hiWins?t>P[i].bests[L]:t<P[i].bests[L]))P[i].bests[L]=t;
+  const L=bestKey(),hiWins=hiLvl(L);if(P[i].bests[L]==null||(hiWins?t>P[i].bests[L]:t<P[i].bests[L]))P[i].bests[L]=t;
   if(i===0){
     G.turn=1;buildSeq();$('clock').textContent='0.0 s';
     $('clock').textContent=hiWins?'—':'0.0 s';
     showResult('🎤',`${P[0].name}: ${fmtL(t)}`,`Great singing! Now it's ${P[1].name}'s turn. Tap Start when ready.`);
   }else{
     const [a,b]=G.times,w=hiWins?(Math.round(a)===Math.round(b)?-1:(a>b?0:1)):(Math.abs(a-b)<50?-1:(a<b?0:1));
-    if(w>=0)P[w].wins++;H.push([a,b,w,lvl()]);G.turn=2;
-    showResult('🏆',w<0?"It's a tie!":`${P[w].name} wins!`,`${LEVELS[lvl()]} — ${P[0].name}: ${fmtL(a)} · ${P[1].name}: ${fmtL(b)}. You're both wonderful singers!`);
+    if(w>=0)P[w].wins++;H.push([a,b,w,bestKey()]);G.turn=2;
+    showResult('🏆',w<0?"It's a tie!":`${P[w].name} wins!`,`${LEVELS[lvl()]}${isSong()?' ('+SONGS[songId()].name+')':''} — ${P[0].name}: ${fmtL(a)} · ${P[1].name}: ${fmtL(b)}. You're both wonderful singers!`);
   }
   saveGame();renderBoard();
 }
@@ -258,7 +290,10 @@ const PRAISE=[["Great job!","You're a wonderful singer!"],["Beautiful!","You're 
 function buildSeq(){
   const base=isGame()?+P[Math.min(G.turn,1)].key:+keySel.value,d=$('dir').value;
   let s;
-  if(isSong())s=GRACE.map(([o,l,so,bt])=>({m:base+o,sol:so,lyr:l,bt}));
+  if(isSong()){
+    if(isPass()&&SONGS[songId()].lines.length<2)$('song').value='twinkle';
+    s=[];SONGS[songId()].lines.forEach((L,ln)=>L.forEach(([o,l,bt=1])=>{const b0=isPass()?+P[ln%2].key:base;s.push({m:b0+o,sol:solOf(o),lyr:l,bt,ln})}));
+  }
   else{
     s=SCALE.map((o,i)=>({m:base+o,sol:SOL_UP[i],bt:1}));
     if(d==='down')s=s.reverse();
@@ -271,10 +306,12 @@ function renderLadder(){
   $('board').classList.toggle('hide',!isGame());$('keyWrap').classList.toggle('hide',isGame());$('studio').classList.toggle('hide',!isTune());
   for(const id of ['ladder','lyric','target'])document.getElementById(id)&&$(id).classList.toggle('hide',isFree()||(id==='lyric'&&!isSong()));
   $('hwy').classList.toggle('hide',!isAlong());$('prevBtn').classList.toggle('hide',isGame()||isAlong());$('skipBtn').classList.toggle('hide',isGame()||isAlong());$('stars').classList.toggle('hide',isAlong());document.querySelector('.hold').classList.toggle('hide',isAlong());$('playAll').textContent=isSong()?'▶ Hear the melody':'▶ Hear it all';
-  $('ladder').style.gridTemplateColumns=`repeat(${song?5:Math.min(seq.length,8)},minmax(0,1fr))`;
+  $('songWrap').classList.toggle('hide',!song||isFree());
+  const cur=seq[Math.min(idx,seq.length-1)],ln=song?cur.ln:0,vis=seq.map((n,i)=>[n,i]).filter(([n])=>!song||n.ln===ln);
+  $('ladder').style.gridTemplateColumns=`repeat(${Math.min(vis.length,8)},minmax(0,1fr))`;
   $('ladder').classList.toggle('lyr',song);$('lyric').classList.toggle('hide',!song);
-  if(song){let out='',prevHy=false;seq.forEach((n,i)=>{if(n.lyr==='(ing)')return;const hi=i===idx||(seq[i+1]&&seq[i+1].lyr==='(ing)'&&idx===i+1);const w=esc(n.lyr.replace(/-$/,''));out+=(out&&!prevHy?' ':'')+(hi?`<mark>${w}</mark>`:w);prevHy=n.lyr.endsWith('-')});$('lyric').innerHTML=out}
-  $('ladder').innerHTML=seq.map((n,i)=>`<div class="step ${i<idx?'done':''} ${i===idx?'now':''}"><b>${n.lyr?esc(n.lyr.replace(/[-(),]/g,'')):n.sol}</b><small>${n.lyr?n.sol:midiName(n.m)}</small>${earned[i]!=null?'<small class="st">'+'★'.repeat(earned[i]===true?3:earned[i])+'☆'.repeat(earned[i]===true?0:3-earned[i])+'</small>':''}</div>`).join('');
+  if(song){let out='',prevHy=false;vis.forEach(([n,i])=>{if(n.lyr.startsWith('('))return;const hi=i===idx||(seq[i+1]&&seq[i+1].lyr.startsWith('(')&&idx===i+1);const w=esc(n.lyr.replace(/-$/,''));out+=(out&&!prevHy?' ':'')+(hi?`<mark>${w}</mark>`:w);prevHy=n.lyr.endsWith('-')});const nl=SONGS[songId()].lines.length;$('lyric').innerHTML=(nl>1?`<small>Line ${ln+1} of ${nl}${isPass()?' · '+esc(P[ln%2].name):''}:</small> `:'')+out}
+  $('ladder').innerHTML=vis.map(([n,i])=>`<div class="step ${i<idx?'done':''} ${i===idx?'now':''}"><b>${n.lyr?esc(n.lyr.replace(/[-(),;.!]/g,'')):n.sol}</b><small>${n.lyr?n.sol:midiName(n.m)}</small>${earned[i]!=null?'<small class="st">'+'★'.repeat(earned[i]===true?3:earned[i])+'☆'.repeat(earned[i]===true?0:3-earned[i])+'</small>':''}</div>`).join('');
   const t=seq[Math.min(idx,seq.length-1)];
   $('tSol').textContent=t.lyr?t.lyr.replace(/[-(),]/g,''):t.sol;
   $('tName').textContent=`${t.lyr?t.sol+' · ':''}${midiName(t.m)} · ${midiToHz(t.m).toFixed(1)} Hz`;
@@ -438,7 +475,11 @@ function alongFrame(dt){
   if(st<0){cmd.textContent='Get ready… '+Math.ceil(-st/A.beat);cmd.style.color='';setNeedle(0,true);drawHwy(st);return}
   if(st>A.total+.3){finishAlong();return}
   const ni=A.notes.findIndex(n=>st>=n.s&&st<n.e);
-  if(ni>=0&&ni!==idx){idx=ni;hist=[];renderLadder()}
+  if(ni>=0&&ni!==idx){
+    if(lvl()==='sudden'&&ni>idx&&A.fr[idx]&&A.ok[idx]/A.fr[idx]<.25){A.failAt=idx;finishAlong();return}
+    idx=ni;hist=[];renderLadder();
+    if(isPass())$('turnLbl').textContent='🎤 '+P[seq[ni].ln%2].name+"'s line";
+  }
   analyser.getFloatTimeDomainData(buf);
   const f=detect(buf,ctx.sampleRate);
   if(f>0){hist.push(f);if(hist.length>3)hist.shift()}else hist=[];
@@ -461,7 +502,25 @@ function alongFrame(dt){
 }
 function finishAlong(){
   if(isTune()){A.on=false;stop();idx=seq.length;renderLadder();drawHwy(A.total+.3);processTune();return}
-  A.on=false;
+  A.on=false;A.nodes.forEach(o=>{try{o.stop()}catch(e){}});A.nodes=[];
+  if(lvl()==='sudden'){
+    const last=seq.length-1;if(A.failAt==null&&!(A.fr[last]&&A.ok[last]/A.fr[last]>=.25))A.failAt=last;
+    const got=A.failAt==null?seq.length:A.failAt;earned=A.fr.map((f,i)=>i<got?3:i===got?0:null);
+    stop();idx=got;renderLadder();drawHwy(A.notes[Math.min(got,last)].s);
+    $('cmd').textContent=got===seq.length?'Perfect run!':'Missed "'+seq[got].lyr.replace(/[-(),]/g,'')+'"';$('cmd').style.color=got===seq.length?'var(--good)':'var(--bad)';
+    if(isGame()&&G.running){G.times[G.turn]=got;G.running=false;$('clock').textContent=fmtL(got);finishTurn();return}
+    showResult(got===seq.length?'🏆':'💥',got===seq.length?'You sang every note!':`You made it ${got} of ${seq.length} notes`,"You're a wonderful singer! Try again to go further.");return;
+  }
+  if(isPass()){
+    const sc=[0,1].map(p=>{let f=0,o=0;seq.forEach((n,i)=>{if(n.ln%2===p){f+=A.fr[i];o+=A.ok[i]}});return f?100*o/f:0});
+    earned=A.fr.map((f,i)=>{const r=f?A.ok[i]/f:0;return r>=.6?3:r>=.4?2:r>=.2?1:0});
+    stop();idx=seq.length;renderLadder();drawHwy(A.total+.3);
+    G.times=sc;G.running=false;G.turn=2;
+    const L=bestKey();sc.forEach((v,i)=>{if(P[i].bests[L]==null||v>P[i].bests[L])P[i].bests[L]=v});
+    const w=Math.round(sc[0])===Math.round(sc[1])?-1:(sc[0]>sc[1]?0:1);if(w>=0)P[w].wins++;H.push([sc[0],sc[1],w,L]);saveGame();renderBoard();
+    $('cmd').textContent='Song complete!';$('cmd').style.color='var(--good)';
+    showResult('🏆',w<0?"It's a tie!":`${P[w].name} wins!`,`${SONGS[songId()].name} — ${P[0].name}: ${Math.round(sc[0])}% · ${P[1].name}: ${Math.round(sc[1])}%. You're both wonderful singers!`);return;
+  }
   const fr=A.fr.reduce((a,b)=>a+b,0),score=fr?100*A.ok.reduce((a,b)=>a+b,0)/fr:0;
   earned=A.fr.map((f,i)=>{const r=f?A.ok[i]/f:0;return r>=.6?3:r>=.4?2:r>=.2?1:0});
   const tot=earned.reduce((a,b)=>a+b,0);
@@ -478,15 +537,15 @@ function drawHwy(st){
   const ms=seq.map(n=>n.m),lo=Math.min(...ms)-2,hi=Math.max(...ms)+2;
   const y=m=>H-14-(m-lo)/(hi-lo)*(H-40),pps=W/5,x=t=>W*.25+(t-st)*pps;
   g.font='12px system-ui,sans-serif';g.textBaseline='middle';
-  for(const m of [...new Set(ms)]){g.globalAlpha=.15;g.fillStyle=ink;g.fillRect(0,y(m),W,1);g.globalAlpha=.55;g.fillText(seq.find(n=>n.m===m).sol,4,y(m)-8)}
+  let ly=-99;for(const m of [...new Set(ms)].sort((p,q)=>p-q)){g.globalAlpha=.15;g.fillStyle=ink;g.fillRect(0,y(m),W,1);if(Math.abs(y(m)-ly)>=13){g.globalAlpha=.55;g.fillText(seq.find(n=>n.m===m).sol,4,y(m)-8);ly=y(m)}}
   g.globalAlpha=1;
   seq.forEach((n,i)=>{
     const a=x(notes[i].s),b=x(notes[i].e)-3;if(b<0||a>W)return;
     const cur=st>=notes[i].s&&st<notes[i].e,past=st>=notes[i].e;
-    g.fillStyle=cur?'#5b3fd6':past?(earned[i]>=2?'#1e9e63':'#b9aee6'):'#8f7be8';g.globalAlpha=past&&earned[i]==null?.45:1;
+    const p2=isPass()&&n.ln%2;g.fillStyle=cur?(p2?'#0b7f8a':'#5b3fd6'):past?(earned[i]>=2?'#1e9e63':'#b9aee6'):(p2?'#3fb5bf':'#8f7be8');g.globalAlpha=past&&earned[i]==null?.45:1;
     g.beginPath();g.roundRect?g.roundRect(a,y(n.m)-7,Math.max(4,b-a),14,7):g.rect(a,y(n.m)-7,Math.max(4,b-a),14);g.fill();
     g.globalAlpha=1;g.fillStyle=ink;g.font=(cur?'bold ':'')+'14px system-ui,sans-serif';
-    const w=n.lyr.replace(/[(),]/g,'');if(n.lyr!=='(ing)')g.fillText(w,a+2,y(n.m)-17);
+    const w=n.lyr.replace(/[(),]/g,'');if(!n.lyr.startsWith('('))g.fillText(w,a+2,y(n.m)-17);
   });
   for(const p of A.trail){if(p.t<st-1.6||p.t>st)continue;g.fillStyle=p.ok?'#1e9e63':'#d9483b';g.beginPath();g.arc(x(p.t),y(p.m),3,0,7);g.fill()}
   g.fillStyle='#e8a317';g.fillRect(W*.25-1,0,2,H);
@@ -578,7 +637,8 @@ $('startBtn').onclick=async()=>{
   if(listening){
     if(A.on){abortAlong();stop();return}
     const fr=isFree();stop();if(fr)processTune();return}
-  if(isGame()){
+  if(isPass()){newRound();G.running=true;$('turnLbl').textContent='🎤 '+P[0].name+' sings first';}
+  else if(isGame()){
     if(G.turn>1)newRound();
     if(!G.running||isAlong()){buildSeq();G.times[G.turn]=null;G.running=true;G.t0=performance.now();renderBoard()}
   }else if(idx>=seq.length||isAlong())buildSeq();
@@ -601,6 +661,7 @@ function levelChanged(){
   $('cmd').textContent='Tap Start';$('cmd').style.color='';
 }
 $('level').onchange=levelChanged;
+$('song').onchange=levelChanged;
 for(const i of [0,1]){
   $('name'+i).oninput=e=>{P[i].name=e.target.value.trim()||(i?'Player 2':'Player 1');saveGame();renderBoard()};
   $('key'+i).onchange=e=>{P[i].key=+e.target.value;saveGame();if(G.turn===i&&!G.running)buildSeq()};
