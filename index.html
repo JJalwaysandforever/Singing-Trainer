@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Do-Re-Mi Pitch Trainer</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbf7f0,#14121c);--card:light-dark(#fff,#1f1c2a);--ink:light-dark(#1c1a24,#f1eef7);--mute:light-dark(#6b6676,#a29db0);--good:#1e9e63;--warn:#e8a317;--bad:#d9483b;--acc:#5b3fd6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:26px;margin:4px 0 2px}
+.sub{color:var(--mute);margin:0 0 14px;font-size:15px}
+.card{background:var(--card);border-radius:18px;padding:16px;box-shadow:0 2px 14px #0001;margin-bottom:14px}
+.ladder{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.step{border-radius:12px;padding:8px 2px;text-align:center;background:light-dark(#efeaf8,#2a2637);transition:background .2s,transform .2s}
+.step b{display:block;font-size:17px}.step small{color:var(--mute);font-size:12px}
+.step.now{background:var(--acc);color:#fff;transform:translateY(-4px)}.step.now small{color:#e3dcff}
+.step.done{background:light-dark(#d6f2e4,#173a2a)}
+.target{text-align:center;margin:6px 0 0}
+.target .sol{font-size:48px;font-weight:800;line-height:1.05}
+.target .nm{color:var(--mute);font-size:15px}
+.gauge{position:relative;width:100%;max-width:440px;margin:4px auto 0}
+.gauge svg{width:100%;height:auto;display:block}
+.cmd{text-align:center;font-size:30px;font-weight:800;min-height:44px;margin-top:2px}
+.info{display:flex;justify-content:space-between;color:var(--mute);font-size:14px;margin-top:4px;flex-wrap:wrap;gap:6px}
+.hold{height:10px;border-radius:6px;background:light-dark(#eee,#2c2838);overflow:hidden;margin-top:10px}
+.hold i{display:block;height:100%;width:0;background:var(--good);transition:width .08s linear}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+button,select{font:inherit;font-size:16px;min-height:46px;border-radius:12px;border:0;padding:0 16px;cursor:pointer}
+button{background:light-dark(#ece7f7,#2e2940);color:var(--ink);font-weight:600;flex:1 1 auto}
+button.main{background:var(--acc);color:#fff}
+button:focus-visible,select:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+select{background:light-dark(#f4f1fa,#2a2637);color:var(--ink);width:100%}
+.set{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{font-size:13px;color:var(--mute);display:block}
+.chk{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink);margin-top:10px}
+.chk input{width:22px;height:22px}
+.msg{text-align:center;color:var(--mute);font-size:14px;margin-top:8px}
+.win{display:none;text-align:center;font-size:22px;font-weight:800;color:var(--good);margin-top:8px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Do-Re-Mi Pitch Trainer</h1>
+<p class="sub">Sing each note. Keep the needle in the green until the bar fills, and it moves to the next one.</p>
+
+<div class="card">
+  <div class="ladder" id="ladder"></div>
+  <div class="target"><div class="sol" id="tSol">Do</div><div class="nm" id="tName">C4 · 261.6 Hz</div></div>
+  <div class="gauge">
+    <svg viewBox="0 0 400 230" aria-label="Pitch meter">
+      <path d="M40 200 A160 160 0 0 1 113 66" stroke="#d9483b" stroke-width="26" fill="none"/>
+      <path d="M113 66 A160 160 0 0 1 168 44" stroke="#e8a317" stroke-width="26" fill="none"/>
+      <path id="greenArc" d="M168 44 A160 160 0 0 1 232 44" stroke="#1e9e63" stroke-width="26" fill="none"/>
+      <path d="M232 44 A160 160 0 0 1 287 66" stroke="#e8a317" stroke-width="26" fill="none"/>
+      <path d="M287 66 A160 160 0 0 1 360 200" stroke="#d9483b" stroke-width="26" fill="none"/>
+      <text x="36" y="226" font-size="15" fill="currentColor" opacity=".6">too low</text>
+      <text x="364" y="226" font-size="15" fill="currentColor" opacity=".6" text-anchor="end">too high</text>
+      <text x="200" y="22" font-size="14" fill="currentColor" opacity=".6" text-anchor="middle">on pitch</text>
+      <g id="needle" style="transition:transform .12s ease-out;transform-origin:200px 200px">
+        <line x1="200" y1="200" x2="200" y2="58" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+      </g>
+      <circle cx="200" cy="200" r="12" fill="currentColor"/>
+    </svg>
+  </div>
+  <div class="cmd" id="cmd">Tap Start</div>
+  <div class="hold"><i id="holdBar"></i></div>
+  <div class="info"><span id="heard">Hearing: —</span><span id="cents">— cents</span></div>
+  <div class="win" id="win">🎉 You sang the whole scale!</div>
+  <div class="btns">
+    <button class="main" id="startBtn">Start listening</button>
+    <button id="playBtn">▶ Hear note</button>
+  </div>
+  <div class="btns">
+    <button id="prevBtn">◀ Back</button>
+    <button id="skipBtn">Skip ▶</button>
+    <button id="resetBtn">Restart</button>
+  </div>
+  <p class="msg" id="msg">Use headphones or a quiet room for best results.</p>
+</div>
+
+<div class="card">
+  <div class="set">
+    <div><label for="key">Starting "Do"</label><select id="key"></select></div>
+    <div><label for="dir">Exercise</label><select id="dir">
+      <option value="up">Up: do → do</option>
+      <option value="updown">Up and back down</option>
+      <option value="down">Down: do → do</option>
+    </select></div>
+    <div><label for="tol">How strict</label><select id="tol">
+      <option value="30">Easy (±30 cents)</option>
+      <option value="20" selected>Normal (±20 cents)</option>
+      <option value="10">Hard (±10 cents)</option>
+    </select></div>
+    <div><label for="holdT">Hold the note for</label><select id="holdT">
+      <option value="500">½ second</option>
+      <option value="1000" selected>1 second</option>
+      <option value="2000">2 seconds</option>
+    </select></div>
+  </div>
+  <label class="chk"><input type="checkbox" id="anyOct" checked> Any octave counts (lets men and women sing the same exercise)</label>
+  <label class="chk"><input type="checkbox" id="autoPlay" checked> Play each new note before I sing it</label>
+</div>
+<p class="msg">100 cents = one half step. Green means you're within your chosen range of the note.</p>
+</main>
+
+<script>
+{
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const SOL_UP=['Do','Re','Mi','Fa','Sol','La','Ti','Do'];
+const SCALE=[0,2,4,5,7,9,11,12];
+const $=id=>document.getElementById(id);
+const midiToHz=m=>440*Math.pow(2,(m-69)/12);
+const midiName=m=>NAMES[((m%12)+12)%12]+(Math.floor(m/12)-1);
+
+// key choices: A2..G4
+const keySel=$('key');
+const keyOpts=[[45,'A2 (low men)'],[48,'C3 (men)'],[50,'D3'],[52,'E3'],[53,'F3'],[55,'G3'],[57,'A3 (low women)'],[60,'C4 (women / kids)'],[62,'D4'],[64,'E4'],[65,'F4'],[67,'G4 (high)']];
+keySel.innerHTML=keyOpts.map(([m,l])=>`<option value="${m}">${l}</option>`).join('');
+let saved={};try{saved=JSON.parse(localStorage.getItem('drmSettings')||'{}')}catch(e){}
+keySel.value=saved.key||'48';
+for(const k of ['dir','tol','holdT'])if(saved[k])$(k).value=saved[k];
+if(saved.anyOct!==undefined)$('anyOct').checked=saved.anyOct;
+if(saved.autoPlay!==undefined)$('autoPlay').checked=saved.autoPlay;
+function save(){try{localStorage.setItem('drmSettings',JSON.stringify({key:keySel.value,dir:$('dir').value,tol:$('tol').value,holdT:$('holdT').value,anyOct:$('anyOct').checked,autoPlay:$('autoPlay').checked}))}catch(e){}}
+
+let seq=[],idx=0;
+function buildSeq(){
+  const base=+keySel.value,d=$('dir').value;
+  let s=SCALE.map((o,i)=>({m:base+o,sol:SOL_UP[i]}));
+  if(d==='down')s=s.reverse();
+  if(d==='updown')s=s.concat(s.slice(0,7).reverse());
+  seq=s;idx=0;$('win').style.display='none';renderLadder();
+}
+function renderLadder(){
+  $('ladder').style.gridTemplateColumns=`repeat(${Math.min(seq.length,8)},1fr)`;
+  $('ladder').innerHTML=seq.map((n,i)=>`<div class="step ${i<idx?'done':''} ${i===idx?'now':''}"><b>${n.sol}</b><small>${midiName(n.m)}</small></div>`).join('');
+  const t=seq[Math.min(idx,seq.length-1)];
+  $('tSol').textContent=t.sol;
+  $('tName').textContent=`${midiName(t.m)} · ${midiToHz(t.m).toFixed(1)} Hz`;
+  holdMs=0;$('holdBar').style.width='0%';
+}
+
+// ---- audio ----
+let ctx=null,analyser=null,buf=null,stream=null,listening=false,playingUntil=0;
+function ensureCtx(){if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume();return ctx}
+function playNote(m,dur=1.0){
+  const c=ensureCtx(),t=c.currentTime,o=c.createOscillator(),o2=c.createOscillator(),g=c.createGain();
+  o.type='triangle';o.frequency.value=midiToHz(m);o2.type='sine';o2.frequency.value=midiToHz(m)*2;
+  const g2=c.createGain();g2.gain.value=.15;o2.connect(g2).connect(g);o.connect(g).connect(c.destination);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.35,t+.04);g.gain.setValueAtTime(.35,t+dur-.15);g.gain.linearRampToValueAtTime(0,t+dur);
+  o.start(t);o2.start(t);o.stop(t+dur+.05);o2.stop(t+dur+.05);
+  playingUntil=performance.now()+dur*1000+250; // ignore mic while tone plays
+}
+async function start(){
+  ensureCtx();
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('msg').textContent='This browser can’t use the microphone here. Open the file in Chrome or Safari.';return}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  }catch(e){$('msg').textContent='Microphone blocked. Allow mic access in your browser settings and try again.';return}
+  const src=ctx.createMediaStreamSource(stream);
+  analyser=ctx.createAnalyser();analyser.fftSize=4096;src.connect(analyser);
+  buf=new Float32Array(analyser.fftSize);
+  listening=true;$('startBtn').textContent='Stop listening';$('msg').textContent='Listening… sing the highlighted note.';
+  if($('autoPlay').checked)playNote(seq[idx].m);
+  last=performance.now();requestAnimationFrame(loop);
+}
+function stop(){
+  listening=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
+  $('startBtn').textContent='Start listening';$('cmd').textContent='Paused';$('cmd').style.color='';
+}
+
+// autocorrelation pitch detection
+function detect(b,sr){
+  let n=b.length,rms=0;for(let i=0;i<n;i++)rms+=b[i]*b[i];rms=Math.sqrt(rms/n);
+  if(rms<0.012)return -1;
+  let r1=0,r2=n-1,th=0.2;
+  for(let i=0;i<n/2;i++)if(Math.abs(b[i])<th){r1=i;break}
+  for(let i=1;i<n/2;i++)if(Math.abs(b[n-i])<th){r2=n-i;break}
+  const x=b.slice(r1,r2),N=x.length,c=new Float32Array(N);
+  const maxLag=Math.min(N,Math.floor(sr/60));
+  for(let l=0;l<maxLag;l++){let s=0;for(let i=0;i<N-l;i++)s+=x[i]*x[i+l];c[l]=s}
+  let d=0;while(d<maxLag-1&&c[d]>c[d+1])d++;
+  let mv=-1,mp=-1;for(let i=d;i<maxLag;i++)if(c[i]>mv){mv=c[i];mp=i}
+  if(mp<=0||mv<c[0]*0.3)return -1;
+  let T=mp;const a=c[T-1]||0,bb=c[T],cc=c[T+1]||0,A=(a+cc-2*bb)/2,B=(cc-a)/2;if(A)T=T-B/(2*A);
+  const f=sr/T;return (f>60&&f<1200)?f:-1;
+}
+
+let hist=[],holdMs=0,last=0,silentFor=0;
+function loop(now){
+  if(!listening)return;
+  const dt=now-last;last=now;
+  if(now<playingUntil){$('cmd').textContent='Listen…';$('cmd').style.color='';setNeedle(0,true);requestAnimationFrame(loop);return}
+  analyser.getFloatTimeDomainData(buf);
+  const f=detect(buf,ctx.sampleRate);
+  if(f>0){hist.push(f);if(hist.length>5)hist.shift();silentFor=0}else{silentFor+=dt;if(silentFor>250)hist=[]}
+  if(hist.length>=3){
+    const fm=[...hist].sort((a,b)=>a-b)[hist.length>>1];
+    const sungMidi=69+12*Math.log2(fm/440);
+    const t=seq[idx];
+    let cents=(sungMidi-t.m)*100;
+    if($('anyOct').checked)cents=((cents%1200)+1800)%1200-600;
+    const tol=+$('tol').value;
+    $('heard').textContent='Hearing: '+midiName(Math.round(sungMidi))+' ('+fm.toFixed(0)+' Hz)';
+    $('cents').textContent=(cents>0?'+':'')+cents.toFixed(0)+' cents';
+    setNeedle(cents,false);
+    const cmd=$('cmd');
+    if(Math.abs(cents)<=tol){cmd.textContent='✓ Right on! Hold it…';cmd.style.color='var(--good)';holdMs+=dt}
+    else{
+      const big=Math.abs(cents)>100;
+      cmd.textContent=cents<0?(big?'⬆ Go much higher':'⬆ Go a little higher'):(big?'⬇ Go much lower':'⬇ Go a little lower');
+      cmd.style.color=Math.abs(cents)<=50?'var(--warn)':'var(--bad)';
+      holdMs=Math.max(0,holdMs-dt*1.5);
+    }
+    const need=+$('holdT').value;
+    $('holdBar').style.width=Math.min(100,holdMs/need*100)+'%';
+    if(holdMs>=need)advance();
+  }else{
+    $('cmd').textContent='Sing "'+seq[idx].sol+'"';$('cmd').style.color='';
+    $('heard').textContent='Hearing: —';$('cents').textContent='— cents';setNeedle(0,true);
+    holdMs=Math.max(0,holdMs-dt);$('holdBar').style.width=Math.min(100,holdMs/+$('holdT').value*100)+'%';
+  }
+  requestAnimationFrame(loop);
+}
+function setNeedle(c,idle){
+  const ang=Math.max(-75,Math.min(75,c*1.5)); // ±50 cents = ±75°
+  const n=$('needle');n.style.transform=`rotate(${ang}deg)`;n.style.opacity=idle?.3:1;
+}
+function advance(){
+  hist=[];holdMs=0;idx++;
+  if(idx>=seq.length){
+    idx=seq.length;renderLadderDone();stop();$('cmd').textContent='Great job!';$('cmd').style.color='var(--good)';$('win').style.display='block';return;
+  }
+  renderLadder();
+  if(listening&&$('autoPlay').checked)setTimeout(()=>{if(listening)playNote(seq[idx].m)},300);
+}
+function renderLadderDone(){document.querySelectorAll('.step').forEach(s=>{s.classList.remove('now');s.classList.add('done')})}
+
+$('startBtn').onclick=()=>{if(listening)stop();else{if(idx>=seq.length)buildSeq();start()}};
+$('playBtn').onclick=()=>playNote(seq[Math.min(idx,seq.length-1)].m);
+$('skipBtn').onclick=()=>{if(idx<seq.length)advance()};
+$('prevBtn').onclick=()=>{if(idx>0){idx--;$('win').style.display='none';renderLadder();if(listening&&$('autoPlay').checked)playNote(seq[idx].m)}};
+$('resetBtn').onclick=()=>{buildSeq();if(listening&&$('autoPlay').checked)playNote(seq[0].m)};
+for(const id of ['key','dir'])$(id).onchange=()=>{save();buildSeq()};
+for(const id of ['tol','holdT','anyOct','autoPlay'])$(id).onchange=save;
+buildSeq();
+}
+</script>
+</body>
+</html>
