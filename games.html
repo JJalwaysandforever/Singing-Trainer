@@ -17,7 +17,7 @@ button,select{font:inherit;font-size:16px;min-height:46px;border-radius:12px;bor
 button.main{background:var(--acc);color:#fff}button:disabled{opacity:.45;cursor:default}
 button:focus-visible,select:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.row>*{flex:1 1 auto}
-.chips{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:8px}.chip.off{opacity:.5}
 .chip{border:3px solid transparent;text-align:center;padding:6px;line-height:1.25}
 .chip.on{border-color:var(--acc);background:light-dark(#ebe5fb,#2f2848)}.chip small{display:block;color:var(--mute);font-weight:500;font-size:12px}
 .menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
@@ -42,6 +42,8 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--warn);outline-
 .res .ic{font-size:54px;line-height:1}.res h3{font-size:28px;margin:6px 0;line-height:1.15}.res p{margin:0 0 14px;font-size:17px}
 .res button{width:100%;margin-top:8px}
 .hide{display:none!important}
+.tach{position:relative;height:22px;border-radius:11px;background:var(--soft);overflow:hidden;margin-top:12px}.tach .tz{position:absolute;left:82%;width:17%;top:0;bottom:0;background:rgba(30,158,99,.3)}
+.tach i{position:absolute;left:0;top:0;bottom:0;width:0;background:#8f7be8}.tach i.ok{background:var(--good)}.tach i.lim{background:var(--bad)}
 .mcat{grid-column:1/-1;margin:10px 0 0;font-size:15px;color:var(--mute)}.mcat:first-child{margin-top:0}
 .tgt{text-align:center;margin-top:8px}.tgtN{font-size:56px;font-weight:800;line-height:1.05;color:var(--acc2)}.tgt small{color:var(--mute)}
 .badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px}
@@ -59,7 +61,8 @@ label.chk{display:flex;align-items:center;gap:8px;font-size:15px;margin-top:10px
 
 <div class="card">
   <div class="muted">Who's singing?</div>
-  <div class="chips"><button class="chip" id="pc0"></button><button class="chip" id="pc1"></button></div>
+  <div class="chips" id="chips"></div>
+  <div class="row"><select id="addName" aria-label="Choose a singer to add"></select><button id="addBtn">+ Add player</button></div>
 </div>
 
 <div class="card" id="daily"></div>
@@ -91,14 +94,31 @@ const near=(sm,t)=>sm+12*Math.round((t-sm)/12);            // move sung pitch to
 const centsTo=(sm,t)=>(near(sm,t)-t)*100;
 
 // ---- players (shared with the pitch trainer) ----
-let P=[{name:'Michael Jackson',key:48},{name:'Whitney Houston',key:60}];
-try{const g=JSON.parse(localStorage.getItem('drmGame')||'null');if(g&&g.P)P=g.P.map(p=>({name:p.name,key:+p.key}))}catch(e){}
-let cur=0;try{cur=+(localStorage.getItem('drmGamesCur')||0)||0}catch(e){}
+const SINGERS=[['Michael Jackson',48],['Whitney Houston',60],['James Taylor',48],['Stevie Wonder',48],['Freddie Mercury',48],['Bruno Mars',48],
+  ['Taylor Swift',60],['Aretha Franklin',60],['Joni Mitchell',60],['Sarah McLachlan',60],['Rihanna',60]];
+const newId=()=>'p'+Math.random().toString(36).slice(2,9);
+let GSTORE={P:[{id:newId(),name:'Michael Jackson',key:48,wins:0,bests:{},on:true},{id:newId(),name:'Whitney Houston',key:60,wins:0,bests:{},on:true}],H:[]};
+try{const g=JSON.parse(localStorage.getItem('drmGame')||'null');if(g&&g.P&&g.P.length)GSTORE=g}catch(e){}
+GSTORE.P.forEach(p=>{if(!p.id)p.id=newId();if(p.on===undefined)p.on=true;p.key=+p.key;if(!p.bests)p.bests={};p.wins=p.wins||0});
+const saveRoster=()=>{try{localStorage.setItem('drmGame',JSON.stringify(GSTORE))}catch(e){}};saveRoster();
+const P=GSTORE.P;                                   // shared roster with the pitch trainer
+const ON=()=>P.map((p,i)=>p.on?i:-1).filter(i=>i>=0);
+let cur=0;try{const v=localStorage.getItem('drmGamesCur');const i=P.findIndex(p=>p.id===v);cur=i>=0?i:Math.max(0,+v||0)}catch(e){}if(!P[cur])cur=0;
+const PID=(i=cur)=>P[i].id;
+// per-game best scores keyed by player id (old 2-player arrays are converted)
 let BEST={},LAST={};try{BEST=JSON.parse(localStorage.getItem('drmGamesBest')||'{}')}catch(e){}
-const saveBest=()=>{try{localStorage.setItem('drmGamesBest',JSON.stringify(BEST));localStorage.setItem('drmGamesCur',cur)}catch(e){}};
+for(const k in BEST)if(Array.isArray(BEST[k])){const o={};BEST[k].forEach((v,i)=>{if(v!=null&&P[i])o[P[i].id]=v});BEST[k]=o}
+const saveBest=()=>{try{localStorage.setItem('drmGamesBest',JSON.stringify(BEST));localStorage.setItem('drmGamesCur',PID())}catch(e){}};
 const DO=()=>P[cur].key;
-function renderPlayers(){for(const i of [0,1]){const b=$('pc'+i);b.innerHTML=`${esc(P[i].name)}<small>Do = ${mname(P[i].key)}</small>`;b.classList.toggle('on',i===cur)}}
-for(const i of [0,1])$('pc'+i).onclick=()=>{if(running)return;cur=i;saveBest();renderPlayers();renderLB();if(typeof renderShelf==='function'&&$('shelf').firstChild)renderShelf()};
+const nextOn=i=>{const o=ON();if(!o.length)return i;const k=o.indexOf(i);return o[(k+1)%o.length]};
+function renderPlayers(){
+  $('chips').innerHTML=P.map((p,i)=>`<button class="chip ${i===cur?'on':''} ${p.on?'':'off'}" data-i="${i}">${esc(p.name)}<small>Do = ${mname(p.key)}${p.on?'':' · sitting out'}</small></button>`).join('');
+  const used=new Set(P.map(p=>p.name));$('addName').innerHTML=SINGERS.filter(([n])=>!used.has(n)).map(([n])=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')+'<option value="">Someone else…</option>';
+}
+$('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b||running)return;cur=+b.dataset.i;if(!P[cur].on){P[cur].on=true;saveRoster()}saveBest();renderPlayers();renderLB();
+  if(typeof renderShelf==='function'&&$('shelf').firstChild)renderShelf();if(typeof renderDaily==='function'&&$('daily').firstChild)renderDaily();if(G&&G.init&&G.whoText){G.whoText();G.preview&&G.preview()}if(G&&G.id==='tug'&&G.init)G.init()});
+$('addBtn').onclick=()=>{if(running)return;const n=$('addName').value,sg=SINGERS.find(x=>x[0]===n);const name=n||prompt0();P.push({id:newId(),name,key:sg?sg[1]:48,wins:0,bests:{},on:true});saveRoster();cur=P.length-1;saveBest();renderPlayers();renderLB();renderShelf();renderDaily()};
+const prompt0=()=>'Singer '+(P.length+1);
 
 // ---- audio ----
 let ctx=null,analyser=null,buf=null,stream=null,srcNode=null,busyUntil=0,hist=[];
@@ -156,18 +176,21 @@ function loop(now){if(!running)return;const dt=Math.min(100,now-last);last=now;t
 async function begin(ec=false){if(!(await micOn(ec)))return false;running=true;$('go').textContent='Stop';last=performance.now();raf=requestAnimationFrame(loop);return true}
 function end(){running=false;cancelAnimationFrame(raf);micOff();stopAll();$('go').textContent='Start';$('again').classList.add('hide')}
 function finish(score,detail,icon='🎉'){
-  end();const id=G.id,b=BEST[id]||(BEST[id]=[null,null]),fm=G.fmt;
-  let nb='';if(b[cur]==null||score>b[cur]){b[cur]=score;if(score>0)nb=' New personal best!'}
-  const L=LAST[id]||(LAST[id]=[null,null]);L[cur]=score;saveBest();renderLB();
-  let win='';if(L[0]!=null&&L[1]!=null){const w=L[0]===L[1]?-1:(L[0]>L[1]?0:1);win=`\n🏆 ${w<0?"It's a tie!":esc(P[w].name)+' wins this round!'} (${fm(L[0])} vs ${fm(L[1])})`;LAST[id]=[null,null]}
+  end();const id=G.id,b=BEST[id]||(BEST[id]={}),fm=G.fmt,lower=!!G.lower,better=(a,c)=>lower?a<c:a>c,me=PID();
+  let nb='';if(b[me]==null||better(score,b[me])){b[me]=score;if(score>0)nb=' New personal best!'}
+  const L=LAST[id]||(LAST[id]={});L[me]=score;saveBest();renderLB();
+  // once every playing singer has a score for this game, announce the round winner
+  let win='';const on=ON();if(on.length>1&&on.every(i=>L[P[i].id]!=null)){
+    const r=on.map(i=>[i,L[P[i].id]]).sort((x,y)=>lower?x[1]-y[1]:y[1]-x[1]),tie=r[0][1]===r[1][1];
+    win='\n🏆 '+(tie?"It's a tie at the top!":P[r[0][0]].name+' wins this round!')+'\n'+r.map(([i,v],k)=>`${['🥇','🥈','🥉'][k]||(k+1)+'.'} ${P[i].name}: ${fm(v)}`).join('\n');LAST[id]={}}
   $('rI').textContent=win?'🏆':icon;$('rT').textContent=`${P[cur].name}: ${fm(score)}`;
   const extra=dailyCheck(id,score)+awardCheck(id,score).map(b=>'\n🏅 New badge: '+b).join('');
   $('rB').textContent=`${detail}${nb} You're a wonderful singer!${win}${extra}`;$('rNext').classList.remove('hide');$('rB').style.whiteSpace='pre-line';
-  const other=1-cur;$('rNext').textContent=`Now ${P[other].name}'s turn`;$('rNext').onclick=()=>{cur=other;saveBest();renderPlayers();renderLB();renderShelf();$('ovl').classList.remove('show')};
+  const other=nextOn(cur);$('rNext').classList.toggle('hide',other===cur);$('rNext').textContent=`Now ${P[other].name}'s turn`;$('rNext').onclick=()=>{cur=other;saveBest();renderPlayers();renderLB();renderShelf();$('ovl').classList.remove('show')};
   $('ovl').classList.add('show');$('rNext').focus();
 }
 $('rOk').onclick=()=>$('ovl').classList.remove('show');
-function renderLB(){if(!G)return;const b=BEST[G.id]||[null,null];$('lb').innerHTML=`<span class="muted">Best scores</span><span></span>`+[0,1].map(i=>`<span>${esc(P[i].name)}</span><b>${b[i]==null?'—':esc(G.fmt(b[i]))}</b>`).join('')}
+function renderLB(){if(!G)return;const b=BEST[G.id]||{};$('lb').innerHTML=`<span class="muted">Best scores</span><span></span>`+ON().map(i=>`<span>${esc(P[i].name)}${i===cur?' 🎤':''}</span><b>${b[P[i].id]==null?'—':esc(G.fmt(b[P[i].id]))}</b>`).join('')}
 
 // =============== GAMES ===============
 const GAMES=[];
@@ -562,21 +585,21 @@ GAMES.push({id:'tug',em:'🪢',cat:'duet',title:'Tug of War',desc:'Two players t
   html:()=>`<div style="display:flex;justify-content:space-between;font-weight:800;margin-top:6px"><span id="tn0"></span><span id="tn1"></span></div>
     <div style="position:relative;height:44px;margin:8px 0;border-radius:22px;background:var(--soft)"><div style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:var(--mute)"></div><div style="position:absolute;left:0;right:0;top:20px;height:4px;background:#b08a5a"></div><div id="knot" style="position:absolute;top:8px;width:28px;height:28px;margin-left:-14px;border-radius:50%;background:#d9483b;left:50%;transition:left .3s"></div></div>
     <div class="tgt"><small id="who">&nbsp;</small><div class="tgtN" id="tn">—</div></div>${meterHTML()}<div class="say" id="say">Tap Start</div>`,
-  init(){$('tn0').textContent='← '+P[0].name;$('tn1').textContent=P[1].name+' →'},
-  async start(){if(!(await begin()))return;this.pos=0;this.turn=0;this.n=0;$('again').classList.remove('hide');this.ask()},
-  ask(){this.d=rnd(8);this.tg=P[this.turn].key+deg2semi(this.d);this.lock=0;this.t=0;$('who').textContent=P[this.turn].name+'’s turn — sing:';$('tn').textContent=solOfDeg(this.d);this.mid=false;this.cue()},
+  init(){this.pair=[cur,nextOn(cur)];$('tn0').textContent='← '+P[this.pair[0]].name;$('tn1').textContent=(this.pair[1]===cur?'(add a 2nd player)':P[this.pair[1]].name)+' →'},
+  async start(){this.init();if(!(await begin()))return;this.pos=0;this.turn=0;this.n=0;$('again').classList.remove('hide');this.ask()},
+  ask(){this.d=rnd(8);this.tg=P[this.pair[this.turn]].key+deg2semi(this.d);this.lock=0;this.t=0;$('who').textContent=P[this.pair[this.turn]].name+'’s turn — sing:';$('tn').textContent=solOfDeg(this.d);this.mid=false;this.cue()},
   // walk up the scale from Do to the target note, then repeat the target twice
-  cue(){const key=P[this.turn].key,ms=[];for(let i=0;i<=this.d;i++)ms.push(key+deg2semi(i));ms.push(this.tg,this.tg);
+  cue(){const key=P[this.pair[this.turn]].key,ms=[];for(let i=0;i<=this.d;i++)ms.push(key+deg2semi(i));ms.push(this.tg,this.tg);
     playRhythm(ms,ms.map((m,i)=>i<=this.d?1:1.6),.4);say('Listen: Do up to '+solOfDeg(this.d)+'…','')},
   again(){this.cue()},
   frame(dt,now){if(now<busyUntil)return;const sm=pitch();setMeter(sm==null?null:centsTo(sm,this.tg));this.t+=dt;
     if(!this.mid&&this.t>2500){this.mid=true;playSeq([this.tg],.7,.75);say('One more time: '+solOfDeg(this.d),'');return}
-    {const c=sm==null?null:centsTo(sm,this.tg);say(c==null?P[this.turn].name+': sing '+solOfDeg(this.d)+'!':Math.abs(c)<=45?'✓ Hold it…':(c<0?'⬆ Higher':'⬇ Lower')+' — '+solOfDeg(this.d),c!=null&&Math.abs(c)<=45?'var(--good)':'')}
-    const after=ok=>{if(ok){this.pos+=this.turn?1:-1;say('💪 '+P[this.turn].name+' pulls!','var(--good)')}else say('Missed!','var(--bad)');
+    {const c=sm==null?null:centsTo(sm,this.tg);say(c==null?P[this.pair[this.turn]].name+': sing '+solOfDeg(this.d)+'!':Math.abs(c)<=45?'✓ Hold it…':(c<0?'⬆ Higher':'⬇ Lower')+' — '+solOfDeg(this.d),c!=null&&Math.abs(c)<=45?'var(--good)':'')}
+    const after=ok=>{if(ok){this.pos+=this.turn?1:-1;say('💪 '+P[this.pair[this.turn]].name+' pulls!','var(--good)')}else say('Missed!','var(--bad)');
       $('knot').style.left=(50+this.pos*11)+'%';this.n++;
       if(Math.abs(this.pos)>=4||this.n>=24){const w=this.pos<0?0:this.pos>0?1:-1;end();
-        if(w>=0){const b=BEST.tug||(BEST.tug=[0,0]);b[w]=(b[w]||0)+1;saveBest();renderLB();awardCheck('tug',1,w)}
-        overlay('🪢',w<0?'It’s a draw!':P[w].name+' wins!',"You're both wonderful singers!");return}
+        if(w>=0){const wi=this.pair[w],b=BEST.tug||(BEST.tug={});b[P[wi].id]=(b[P[wi].id]||0)+1;saveBest();renderLB();awardCheck('tug',1,wi)}
+        overlay('🪢',w<0?'It’s a draw!':P[this.pair[w]].name+' wins!',"You're both wonderful singers!");return}
       this.turn=1-this.turn;busyUntil=performance.now()+700;setTimeout(()=>{if(running)this.ask()},700)};
     if(lockOn(this,sm,this.tg,dt,45,400))after(true);else if(this.t>6000)after(false)}});
 
@@ -667,38 +690,98 @@ GAMES.push({id:'warmup',em:'🔥',cat:'practice',title:'Warm-Up',desc:'A quick g
     else if(this.k===3){const tg=this.sc[this.i];$('tn').textContent=solOfDeg(this.sd[this.i]);$('tnm').textContent=`${this.i+1} of ${this.sc.length}`;setMeter(sm==null?null:centsTo(sm,tg));
       if(lockOn(this,sm,tg,dt,45,300)){this.i++;this.lock=0;this.t=0;if(this.i>=this.sc.length)this.next(true)}else if(this.t>6000){this.i++;this.t=0;this.miss=(this.miss||0)+1;if(this.i>=this.sc.length)this.next(this.miss<4)}}}});
 
+// Drag Racing -------------------------------------------------
+GAMES.push({id:'drag',em:'🏁',cat:'arcade',title:'Drag Racing',lower:true,
+  desc:'Quarter-mile drag race! Sing Do at the green light to launch, then shift up each gear by singing the next note: Re, Mi, Fa, Sol, La, Ti, Do. Shift when the tach is in the green for a perfect shift.',
+  fmt:v=>v.toFixed(2)+' s',
+  html:()=>`<div class="row" style="margin-top:4px"><select id="dOpp" aria-label="Opponent"><option value="16">Race a Rookie (16 s)</option><option value="13.5" selected>Race a Pro (13.5 s)</option><option value="11.5">Race the Champion (11.5 s)</option></select></div>
+    <div class="big" id="sc" style="margin-top:8px">0.00 s</div><div class="fig" style="height:230px"><canvas id="cv"></canvas></div>
+    <div class="tach"><div class="tz"></div><i id="rpm"></i></div><div class="mlab"><span>RPM</span><span>shift here ➜</span><span>limiter</span></div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px"><b id="gear" style="font-size:20px">Gear —</b><span id="nextN" style="font-size:20px;font-weight:800;color:var(--acc2)"></span></div>
+    <div class="say" id="say">Tap Start</div>`,
+  A:[0,10.5,9,7.8,6.8,5.9,5.1,4.4,3.8],LEN:402,
+  init(){try{const v=localStorage.getItem('drmDragOpp');if(v)$('dOpp').value=v}catch(e){}$('dOpp').onchange=()=>{try{localStorage.setItem('drmDragOpp',$('dOpp').value)}catch(e){}};
+    this.reset();setTimeout(()=>this.draw(),30)},
+  reset(){this.ph='idle';this.d=0;this.v=0;this.rpm=0;this.gear=0;this.bog=0;this.lock=0;this.el=0;this.perfect=0;this.dc=0;this.flame=0;this.msgT=0;this.lights=0},
+  async start(){this.reset();this.T=+$('dOpp').value;this.ac=2*this.LEN/(this.T-.25)**2;if(!(await begin()))return;$('again').classList.remove('hide');
+    this.ph='tree';this.tt=0;$('sc').textContent='0.00 s';$('gear').textContent='Gear —';$('nextN').textContent='Launch on Do';say('Watch the lights… sing Do on GREEN!','')},
+  again(){playSeq([0,1,2,3,4,5,6,7].map(d=>DO()+deg2semi(d)),.3,.34)},
+  frame(dt,now){
+    const sm=now<busyUntil?null:pitch();
+    if(this.ph==='tree'){this.tt+=dt;this.lights=Math.min(4,Math.floor(this.tt/600));if(this.tt>=2400){this.ph='launch';this.el=0;say('🟢 GO! Sing Do!','var(--good)')}this.draw();return}
+    if(this.ph==='launch'||this.ph==='race'){this.el+=dt;$('sc').textContent=(this.el/1000).toFixed(2)+' s';const cs=this.el/1000-.25;this.dc=cs>0?Math.min(this.LEN,.5*this.ac*cs*cs):0}
+    if(this.ph==='launch'){const tg=DO();if(lockOn(this,sm,tg,dt,50,200)){this.ph='race';this.gear=1;this.rpm=.35;this.lock=0;this.react=this.el;this.show();say(`Launch! Reaction ${(this.el/1000).toFixed(2)} s`,'var(--good)')}this.draw();return}
+    if(this.ph!=='race')return;
+    // engine: rpm climbs in each gear; acceleration drops on the limiter and right after an early shift
+    this.rpm=Math.min(1,this.rpm+dt/1000*.62/(.9+.22*this.gear));
+    let a=this.A[this.gear];if(this.rpm>=1)a=.6;if(this.bog>0){this.bog-=dt;a*=.45}
+    this.v+=a*dt/1000;this.d+=this.v*dt/1000;this.flame=Math.max(0,this.flame-dt);
+    // shifting: sing the next note of the scale
+    if(this.gear<8){const tg=DO()+deg2semi(this.gear);if(lockOn(this,sm,tg,dt,50,180)){const r=this.rpm;this.gear++;this.lock=0;
+        if(r>=.82&&r<.99){this.perfect++;this.flame=500;say('🔥 Perfect shift!','var(--good)')}else if(r<.82){this.bog=600;say('Early shift — bogged down','var(--warn)')}else say('Late shift — hit the limiter','var(--warn)');
+        this.rpm=Math.max(.3,r*.62);this.show()}}
+    if(this.d>=this.LEN){const t=this.el/1000,mph=Math.round(this.v*2.237),win=t<this.T;
+      finish(t,`${win?'🏆 You beat':'😅 Beaten by'} the ${({16:'Rookie',13.5:'Pro',11.5:'Champion'})[this.T]||'CPU'} by ${Math.abs(t-this.T).toFixed(2)} s! Top speed ${mph} mph · ${this.perfect} perfect shifts.`,'🏁');this.ph='done';this.draw();return}
+    if(this.el>45000){finish(this.el/1000,'Out of gas! Try shifting sooner.','🏁');return}
+    $('rpm').style.width=(this.rpm*100)+'%';$('rpm').className=this.rpm>=1?'lim':this.rpm>=.82?'ok':'';
+    this.draw()},
+  show(){$('gear').textContent=`Gear ${this.gear} · ${solOfDeg(this.gear-1)}`;$('nextN').textContent=this.gear<8?`Shift ➜ sing ${solOfDeg(this.gear)}`:'Top gear!'},
+  draw(){const cv=$('cv');if(!cv)return;const [g,W,H]=fitCanvas(cv),ppm=W/55,px=W*.28,lane=[H*.38,H*.74];
+    const sky=g.createLinearGradient(0,0,0,H*.3);sky.addColorStop(0,'#1c2a48');sky.addColorStop(1,'#46587e');g.fillStyle=sky;g.fillRect(0,0,W,H*.3);
+    g.fillStyle='#2b2b30';g.fillRect(0,H*.3,W,H*.7);g.fillStyle='#e9e9ee';g.fillRect(0,H*.3,W,3);g.fillRect(0,H-4,W,4);
+    // lane dashes + distance boards
+    g.fillStyle='rgba(255,255,255,.6)';const off=(this.d*ppm)%(10*ppm);for(let x=-off;x<W;x+=10*ppm)g.fillRect(x,H*.56,4*ppm,3);
+    g.font='bold 11px system-ui';g.fillStyle='rgba(255,255,255,.75)';for(let m=Math.ceil((this.d-px/ppm)/100)*100;m<this.d+W/ppm;m+=100){if(m<=0||m>=this.LEN)continue;const x=px+(m-this.d)*ppm;g.fillText(m+' m',x-12,H*.3-6)}
+    // finish line
+    const fx=px+(this.LEN-this.d)*ppm;if(fx<W+20){for(let yy=H*.3;yy<H;yy+=8)for(let k=0;k<2;k++){g.fillStyle=((yy/8|0)+k)%2?'#fff':'#111';g.fillRect(fx+k*6,yy,6,8)}g.fillStyle='#fff';g.fillText('FINISH',fx-10,H*.3-6)}
+    const car=(x,y,col,fl)=>{g.fillStyle='rgba(0,0,0,.35)';g.fillRect(x-30,y+11,62,5);g.fillStyle=col;g.beginPath();g.moveTo(x-30,y+8);g.lineTo(x-30,y-4);g.lineTo(x-12,y-6);g.lineTo(x-4,y-16);g.lineTo(x+14,y-16);g.lineTo(x+22,y-6);g.lineTo(x+32,y-3);g.lineTo(x+32,y+8);g.closePath();g.fill();
+      g.fillStyle='rgba(190,225,255,.9)';g.fillRect(x-2,y-14,13,8);g.fillStyle='#111';for(const wx of [x-18,x+20]){g.beginPath();g.arc(wx,y+9,7,0,7);g.fill();g.fillStyle='#aaa';g.beginPath();g.arc(wx,y+9,3,0,7);g.fill();g.fillStyle='#111'}
+      if(fl){g.fillStyle='#ffb020';g.beginPath();g.moveTo(x-30,y+2);g.lineTo(x-46-Math.random()*8,y+4);g.lineTo(x-30,y+7);g.fill()}};
+    const cx=px+(this.dc-this.d)*ppm;
+    if(cx>W+30){g.fillStyle='#ff8a3d';g.font='bold 13px system-ui';g.fillText(`CPU ▶ +${Math.round(this.dc-this.d)} m`,W-96,lane[0]-18)}
+    else if(cx<-30){g.fillStyle='#ff8a3d';g.font='bold 13px system-ui';g.fillText(`◀ CPU −${Math.round(this.d-this.dc)} m`,6,lane[0]-18)}
+    else car(cx,lane[0],'#ff7a2e',false);
+    car(px,lane[1],'#6d4ae8',this.flame>0);
+    g.fillStyle='#fff';g.font='12px system-ui';g.fillText(P[cur].name,px-30,lane[1]+30);
+    if(this.ph==='tree'||(this.ph==='launch'&&this.el<700)){const tx=W/2;g.fillStyle='#111';g.fillRect(tx-20,8,40,98);
+      for(let k=0;k<4;k++){const lit=k<3?this.lights>k:this.ph==='launch';g.fillStyle=lit?(k<3?'#ffb020':'#2ee66b'):'#333';g.beginPath();g.arc(tx,24+k*24,9,0,7);g.fill()}}
+    if(this.ph==='race'||this.ph==='done'){g.fillStyle='#fff';g.font='bold 14px system-ui';g.fillText(Math.round(this.v*2.237)+' mph',8,20)}}
+});
+
 // ---- categories, daily challenge, badges ----
 const CATS=[['practice','Warm up & practice'],['ear','Ear training'],['voice','Voice control'],['arcade','Arcade'],['duet','Two players & duets']];
 const CATOF={echo:'ear',mystery:'ear',interval:'ear',siren:'voice',hold:'voice',snake:'arcade',sky:'arcade',harmony:'duet'};
 GAMES.forEach(g=>{if(!g.cat)g.cat=CATOF[g.id]||'arcade'});
 const DAILY=[['hold',8,'Hold Do for 8 seconds'],['snake',10,'Feed the Pitch Snake 10 notes'],['sky',5,'Fly Sky Singer through 5 gaps'],['echo',5,'Echo a 5-note tune'],['mystery',350,'Score 350 in Mystery Note'],
   ['interval',10,'Score 10 in Name That Interval'],['siren',60,'Ride Siren Slide at 60% or better'],['target',10,'Hit 10 targets in Target Practice'],['freeze',4,'Catch 4 frozen notes'],['jumps',8,'Land 8 Big Jumps'],
-  ['keyup',3,'Climb 3 keys in Key Change'],['nametune',6,'Score 6 in Name That Tune'],['loudsoft',50,'Follow Loud and Soft at 50%'],['sight',12,'Sight-sing 12 notes'],['backecho',4,'Sing a 4-note tune backwards']];
+  ['keyup',3,'Climb 3 keys in Key Change'],['nametune',6,'Score 6 in Name That Tune'],['loudsoft',50,'Follow Loud and Soft at 50%'],['sight',12,'Sight-sing 12 notes'],['backecho',4,'Sing a 4-note tune backwards'],['drag',15,'Finish a drag race in under 15 seconds',true]];
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const yesterday=()=>{const d=new Date();d.setDate(d.getDate()-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const dayNum=()=>{const d=new Date();return Math.floor(new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()/864e5)};
 const todays=()=>DAILY[(dayNum()*7)%DAILY.length];
-let DS={streak:[0,0],last:[null,null]};try{DS=Object.assign(DS,JSON.parse(localStorage.getItem('drmDaily')||'{}'))}catch(e){}
+let DS={streak:{},last:{}};try{DS=Object.assign(DS,JSON.parse(localStorage.getItem('drmDaily')||'{}'))}catch(e){}
+for(const k of ['streak','last'])if(Array.isArray(DS[k])){const o={};DS[k].forEach((v,i)=>{if(P[i])o[P[i].id]=v});DS[k]=o}
 const saveDS=()=>{try{localStorage.setItem('drmDaily',JSON.stringify(DS))}catch(e){}};
 const BADGES=[['hold',10,'🫁','Lungs of Steel','Hold Do for 10 seconds'],['snake',25,'🐍','Snake Charmer','Snake eats 25 notes'],['sky',10,'🐤','High Flyer','Fly through 10 gaps'],
   ['echo',6,'🦜','Parrot','Echo a 6-note tune'],['backecho',5,'🔄','Backwards Brain','Sing 5 notes backwards'],['mystery',450,'🕵️','Detective','Score 450 in Mystery Note'],['interval',16,'👂','Golden Ears','Perfect 16 in Name That Interval'],
   ['siren',80,'🎢','Coaster Pro','80% on Siren Slide'],['target',15,'🎯','Sharpshooter','15 hits in Target Practice'],['jumps',15,'🦘','Kangaroo','15 Big Jumps'],['freeze',6,'🧊','Ice Cold','6 of 6 in Freeze Note'],
   ['keyup',5,'🪜','Key Climber','Climb 5 keys'],['nametune',10,'🧠','Music Brain','10 of 10 in Name That Tune'],['sight',16,'🎼','Sight Reader','16 in Sight-Singing'],['loudsoft',70,'🔊','Volume Master','70% in Loud and Soft'],
   ['harmony',70,'🎶','Harmonizer','70% harmony'],['round',70,'🚣','Round Robin','70% in Sing a Round'],['chord',70,'🎹','Chord Builder','70% chord'],['range',19,'📏','Wide Range','Range of 19+ half steps'],
-  ['warmup',100,'🔥','Warmed Up','Finish a whole warm-up'],['tug',1,'🪢','Strong Pull','Win a Tug of War'],['streak',3,'📅','3-Day Streak','Daily challenge 3 days in a row'],['streak',7,'🏆','7-Day Streak','Daily challenge 7 days in a row']];
-let BG=[[],[]];try{const b=JSON.parse(localStorage.getItem('drmBadges')||'null');if(b)BG=b}catch(e){}
-function awardCheck(id,score,who=cur){const got=[];for(const [g,min,e,n] of BADGES){const key=g+min;if(g===id&&score>=min&&!BG[who].includes(key)){BG[who].push(key);got.push(e+' '+n)}}
+  ['warmup',100,'🔥','Warmed Up','Finish a whole warm-up'],['tug',1,'🪢','Strong Pull','Win a Tug of War'],['drag',12.5,'🏁','Speed Demon','Drag race under 12.5 seconds',true],['streak',3,'📅','3-Day Streak','Daily challenge 3 days in a row'],['streak',7,'🏆','7-Day Streak','Daily challenge 7 days in a row']];
+let BG={};try{const b=JSON.parse(localStorage.getItem('drmBadges')||'null');if(Array.isArray(b))b.forEach((a,i)=>{if(P[i])BG[P[i].id]=a});else if(b)BG=b}catch(e){}
+const bgOf=i=>BG[P[i].id]||(BG[P[i].id]=[]);
+function awardCheck(id,score,who=cur){const got=[];for(const [g,min,e,n,d,low] of BADGES){const key=g+min;if(g===id&&(low?score>0&&score<=min:score>=min)&&!bgOf(who).includes(key)){bgOf(who).push(key);got.push(e+' '+n)}}
   if(got.length){try{localStorage.setItem('drmBadges',JSON.stringify(BG))}catch(e){}renderShelf()}return got}
-function dailyCheck(id,score){const [g,goal]=todays(),t=today();if(id!==g||score<goal||DS.last[cur]===t)return '';
-  DS.streak[cur]=DS.last[cur]===yesterday()?(DS.streak[cur]||0)+1:1;DS.last[cur]=t;saveDS();renderDaily();
-  return `\n📅 Daily challenge complete! Streak: ${DS.streak[cur]} day${DS.streak[cur]===1?'':'s'}.`+awardCheck('streak',DS.streak[cur]).map(b=>'\n🏅 New badge: '+b).join('')}
+function dailyCheck(id,score){const [g,goal,,low]=todays(),t=today(),me=PID();if(id!==g||(low?!(score>0&&score<=goal):score<goal)||DS.last[me]===t)return '';
+  DS.streak[me]=DS.last[me]===yesterday()?(DS.streak[me]||0)+1:1;DS.last[me]=t;saveDS();renderDaily();
+  return `\n📅 Daily challenge complete! Streak: ${DS.streak[me]} day${DS.streak[me]===1?'':'s'}.`+awardCheck('streak',DS.streak[me]).map(b=>'\n🏅 New badge: '+b).join('')}
 function renderDaily(){const [g,goal,txt]=todays(),gm=GAMES.find(x=>x.id===g),t=today();
   $('daily').innerHTML=`<div class="muted">📅 Today’s challenge</div><div style="font-size:19px;font-weight:800;margin:2px 0 6px">${esc(txt)}</div>`+
-    [0,1].map(i=>`<div style="display:flex;justify-content:space-between;font-size:14px"><span>${esc(P[i].name)}</span><b>${DS.last[i]===t?'✓ done':'not yet'}${DS.streak[i]&&(DS.last[i]===t||DS.last[i]===yesterday())?' · 🔥 '+DS.streak[i]:''}</b></div>`).join('')+
+    ON().map(i=>{const id=P[i].id;return `<div style="display:flex;justify-content:space-between;font-size:14px"><span>${esc(P[i].name)}</span><b>${DS.last[id]===t?'✓ done':'not yet'}${DS.streak[id]&&(DS.last[id]===t||DS.last[id]===yesterday())?' · 🔥 '+DS.streak[id]:''}</b></div>`}).join('')+
     `<div class="row"><button class="main" id="dGo">Play ${esc(gm?gm.title:'')}</button></div>`;
   $('dGo').onclick=()=>{pick(GAMES.indexOf(gm));$('stage').scrollIntoView({behavior:'smooth',block:'start'})}}
-function renderShelf(){$('shelf').innerHTML=`<div class="muted">🏅 ${esc(P[cur].name)}’s badges · ${BG[cur].length} of ${BADGES.length}</div><div class="badges">`+
-  BADGES.map(([g,min,e,n,d])=>{const on=BG[cur].includes(g+min);return `<div class="bdg ${on?'on':''}" title="${esc(d)}"><em>${e}</em><b>${esc(n)}</b><small>${esc(d)}</small></div>`}).join('')+'</div>'}
+function renderShelf(){$('shelf').innerHTML=`<div class="muted">🏅 ${esc(P[cur].name)}’s badges · ${bgOf(cur).length} of ${BADGES.length}</div><div class="badges">`+
+  BADGES.map(([g,min,e,n,d])=>{const on=bgOf(cur).includes(g+min);return `<div class="bdg ${on?'on':''}" title="${esc(d)}"><em>${e}</em><b>${esc(n)}</b><small>${esc(d)}</small></div>`}).join('')+'</div>'}
 
 // ---- menu / stage ----
 $('menu').innerHTML=CATS.map(([c,label])=>`<h3 class="mcat">${label}</h3>`+GAMES.map((g,i)=>g.cat!==c?'':`<button class="gm" data-i="${i}"><em>${g.em}</em><b>${esc(g.title)}</b><span>${esc(g.desc.split(/[.!?]/)[0])}</span></button>`).join('')).join('');
@@ -711,7 +794,6 @@ function pick(i){
 document.querySelectorAll('.gm').forEach(b=>b.onclick=()=>{pick(+b.dataset.i);$('stage').scrollIntoView({behavior:'smooth',block:'start'})});
 $('go').onclick=()=>{if(running){G.stop?G.stop():end();say('Stopped. Tap Start to play again.','');return}stopAll();G.start()};
 $('again').onclick=()=>G.again&&G.again();
-for(const i of [0,1])$('pc'+i).addEventListener('click',()=>{if(G&&G.whoText){G.whoText();G.preview&&G.preview()}});
 renderPlayers();let pi=0;try{const v=localStorage.getItem('drmGamesPick');pi=Math.max(0,GAMES.findIndex(g=>g.id===v))}catch(e){}pick(pi);renderDaily();renderShelf();
 }
 </script>

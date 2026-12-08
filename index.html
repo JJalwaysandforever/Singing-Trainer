@@ -44,7 +44,11 @@ label{font-size:13px;color:var(--mute);display:block}
 .toast{position:fixed;left:50%;top:22%;transform:translate(-50%,-20px) scale(.9);opacity:0;pointer-events:none;background:var(--acc);color:#fff;border-radius:22px;padding:22px 26px;text-align:center;width:min(90vw,380px);box-shadow:0 12px 40px #0005;transition:opacity .25s,transform .25s;z-index:9}
 .toast.show{opacity:1;transform:translate(-50%,0) scale(1)}
 .toast b{display:block;font-size:26px;line-height:1.15;margin:4px 0}.toast .big{font-size:40px;color:#ffd34d;letter-spacing:6px}
-.pls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pls{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pl{position:relative}.pl.off{opacity:.45}.pl .tg{display:flex;gap:6px;margin-top:8px}.pl .tg button{flex:1;min-height:36px;font-size:13px;padding:0 6px}
+.pl input[data-act=name]{padding:0 26px}.pl .tm{white-space:normal}
+.pl .x{position:absolute;top:2px;right:2px;min-height:32px;width:32px;padding:0;background:transparent;font-size:18px;color:var(--mute)}
+.addp select{flex:2}.addp button{flex:1}
 .pl{border-radius:14px;padding:10px 8px;background:light-dark(#f4f1fa,#2a2637);border:3px solid transparent;text-align:center}
 .pl.act{border-color:var(--acc);background:light-dark(#ebe5fb,#2f2848)}
 .pl input{font:inherit;font-weight:800;font-size:14px;letter-spacing:-.2px;padding:0 1px;width:100%;text-align:center;border:0;background:transparent;color:var(--ink);min-height:38px;border-radius:8px}
@@ -84,13 +88,11 @@ label{font-size:13px;color:var(--mute);display:block}
 <main>
 <h1>Do-Re-Mi Pitch Trainer</h1>
 <a class="navl" href="games.html">🎮 More singing games →</a>
-<p class="sub">Every second you stay in the green earns a star. 3 stars moves you to the next note. Fastest time wins!</p>
+<p class="sub">Every second you stay in the green earns a star. 3 stars moves you to the next note. Add as many players as you like — tap a card to sit someone out. Fastest time wins!</p>
 
 <div class="card" id="board">
-  <div class="pls">
-    <div class="pl" id="pl0"><input id="name0" aria-label="Player 1 name" maxlength="22"><div class="w"><span id="wins0">0</span> <small>wins</small></div><div class="tm">This round: <b id="time0">—</b></div><div class="bs">Best: <span id="best0">—</span></div><select id="key0" aria-label="Player 1 starting note"></select></div>
-    <div class="pl" id="pl1"><input id="name1" aria-label="Player 2 name" maxlength="22"><div class="w"><span id="wins1">0</span> <small>wins</small></div><div class="tm">This round: <b id="time1">—</b></div><div class="bs">Best: <span id="best1">—</span></div><select id="key1" aria-label="Player 2 starting note"></select></div>
-  </div>
+  <div class="pls" id="pls"></div>
+  <div class="btns addp"><select id="addName" aria-label="Choose a singer to add"></select><button id="addBtn">+ Add player</button></div>
   <div class="clock" id="clock">0.0 s</div>
   <div class="turn" id="turnLbl"></div>
   <ul class="hist" id="hist"></ul>
@@ -259,63 +261,86 @@ const isTune=()=>lvl()==='tune',isFree=()=>isTune()&&$('tuneSrc').value==='free'
 const isSong=()=>lvl()!=='scale',isAlong=()=>['along','sudden','pass'].includes(lvl())||(isTune()&&!isFree());
 const isPass=()=>lvl()==='pass'&&$('mode').value==='game';
 const lvl=()=>$('level').value;
-// ---- 2-player game state ----
-let G={turn:0,running:false,t0:0,times:[null,null]};
-let P=[{name:'Michael Jackson',key:48,wins:0,bests:{}},{name:'Whitney Houston',key:60,wins:0,bests:{}}],H=[];
-try{const g=JSON.parse(localStorage.getItem('drmGame')||'null');if(g&&g.P){P=g.P;H=g.H||[]}}catch(e){}
-if(P[0].name==='Wifey')P[0].name='Michael Jackson';if(P[1].name==='Husband')P[1].name='Whitney Houston';
+// ---- multi-player game state ----
+// singer names to choose from, with a sensible starting Do (C3 for lower voices, C4 for higher)
+const SINGERS=[['Michael Jackson',48],['Whitney Houston',60],['James Taylor',48],['Stevie Wonder',48],['Freddie Mercury',48],['Bruno Mars',48],
+  ['Taylor Swift',60],['Aretha Franklin',60],['Joni Mitchell',60],['Sarah McLachlan',60],['Rihanna',60]];
+const newId=()=>'p'+Math.random().toString(36).slice(2,9);
+const mkP=(name,key)=>({id:newId(),name,key,wins:0,bests:{},on:true});
+let P=[mkP('Michael Jackson',48),mkP('Whitney Houston',60)],H=[];
+try{const g=JSON.parse(localStorage.getItem('drmGame')||'null');if(g&&g.P&&g.P.length){P=g.P;H=g.H||[]}}catch(e){}
+if(P[0]&&P[0].name==='Wifey')P[0].name='Michael Jackson';if(P[1]&&P[1].name==='Husband')P[1].name='Whitney Houston';
+P.forEach(p=>{if(!p.id)p.id=newId();if(p.on===undefined)p.on=true;p.wins=p.wins||0});
+// old 2-player history rows [a,b,winner,level] -> named results
+H=H.map(r=>Array.isArray(r)?{lvl:r[3],res:[[P[0]?P[0].name:'',r[0]],[P[1]?P[1].name:'',r[1]]],w:r[2]>=0&&P[r[2]]?P[r[2]].name:null}:r);
+let ORD=[];const calcOrd=()=>{ORD=P.map((p,i)=>p.on?i:-1).filter(i=>i>=0);if(!ORD.length){P[0].on=true;ORD=[0]}};calcOrd();
+const cp=()=>ORD[Math.min(G.turn,ORD.length-1)],over=()=>G.turn>=ORD.length;
+let G={turn:0,running:false,t0:0,times:ORD.map(()=>null)};
 P.forEach(p=>{if(!p.bests){p.bests={};if(p.best!=null)p.bests.scale=p.best}delete p.best;for(const k of ['grace','along'])if(p.bests[k]!=null){p.bests[k+':grace']=p.bests[k];delete p.bests[k]}});
-function saveGame(){try{localStorage.setItem('drmGame',JSON.stringify({P,H}))}catch(e){}}
+function saveGame(){try{localStorage.setItem('drmGame',JSON.stringify({P,H:H.slice(-50)}))}catch(e){}}
 const isGame=()=>$('mode').value==='game'&&!isTune();
 const fmt=ms=>ms==null?'—':(ms/1000).toFixed(1)+' s';
 const hiLvl=L=>['along','sudden','pass'].includes(lvlOf(L));
 const fmtL=(v,L=lvl())=>{L=lvlOf(L);if(v==null)return '—';if(L==='sudden')return v+(v===1?' note':' notes');return hiLvl(L)?Math.round(v)+'%':fmt(v)};
 const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-for(const i of [0,1])$('key'+i).innerHTML=keyOpts.map(([m,l])=>`<option value="${m}">Do = ${l.split(' ')[0]}</option>`).join('');
+const keyOptHTML=keyOpts.map(([m,l])=>`<option value="${m}">Do = ${l.split(' ')[0]}</option>`).join('');
 function renderBoard(){
-  for(const i of [0,1]){
-    if(document.activeElement!==$('name'+i))$('name'+i).value=P[i].name;
-    $('wins'+i).textContent=P[i].wins;$('wins'+i).nextElementSibling.textContent=P[i].wins===1?'win':'wins';$('time'+i).textContent=fmtL(G.times[i]);$('best'+i).textContent=fmtL(P[i].bests[bestKey()]);
-    $('key'+i).value=P[i].key;$('pl'+i).classList.toggle('act',G.turn===i);
-  }
-  $('turnLbl').textContent=G.turn>1?'Round over — tap Play again':P[G.turn].name+"'s turn";
-  $('hist').innerHTML=H.slice(-5).map((r,k,a)=>`<li><span>Round ${H.length-a.length+k+1} · ${esc(LEVELS[lvlOf(r[3])]||'')}${String(r[3]).includes(':')&&SONGS[r[3].split(':')[1]]?' · '+esc(SONGS[r[3].split(':')[1]].name):''}</span><span>${esc(P[0].name)} ${fmtL(r[0],r[3])} · ${esc(P[1].name)} ${fmtL(r[1],r[3])}</span><b>${r[2]<0?'Tie':esc(P[r[2]].name)+' won'}</b></li>`).reverse().join('');
+  const pos=ORD.reduce((o,pi,k)=>(o[pi]=k,o),{});
+  $('pls').innerHTML=P.map((p,i)=>{const k=pos[i],t=k==null?null:G.times[k];return `<div class="pl ${p.on?'':'off'} ${p.on&&k===G.turn&&!over()?'act':''}" data-i="${i}">
+    ${P.length>1?`<button class="x" data-act="del" aria-label="Remove ${esc(p.name)}">×</button>`:''}
+    <input data-act="name" aria-label="Player name" maxlength="22" value="${esc(p.name)}">
+    <div class="w"><span>${p.wins}</span> <small>${p.wins===1?'win':'wins'}</small></div>
+    <div class="tm">This round: <b>${p.on?fmtL(t):'sitting out'}</b></div><div class="bs">Best: <span>${fmtL(p.bests[bestKey()])}</span></div>
+    <select data-act="key" aria-label="Starting note for ${esc(p.name)}">${keyOptHTML}</select>
+    <div class="tg"><button data-act="on">${p.on?'✓ Playing':'Sitting out'}</button></div></div>`}).join('');
+  P.forEach((p,i)=>{const sel=$('pls').querySelector(`.pl[data-i="${i}"] select`);if(sel)sel.value=p.key});
+  const used=new Set(P.map(p=>p.name));$('addName').innerHTML=SINGERS.filter(([n])=>!used.has(n)).map(([n,k])=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')+'<option value="">Someone else…</option>';
+  $('turnLbl').textContent=over()?'Round over — tap Play again':P[cp()].name+"'s turn"+(ORD.length>1?` (${G.turn+1} of ${ORD.length})`:'');
+  $('hist').innerHTML=H.slice(-5).map((r,k,a)=>`<li><span>Round ${H.length-a.length+k+1} · ${esc(LEVELS[lvlOf(r.lvl)]||'')}${String(r.lvl).includes(':')&&SONGS[r.lvl.split(':')[1]]?' · '+esc(SONGS[r.lvl.split(':')[1]].name):''}</span><span>${r.res.map(([n,v])=>esc(n)+' '+fmtL(v,r.lvl)).join(' · ')}</span><b>${r.w==null?'Tie':esc(r.w)+' won'}</b></li>`).reverse().join('');
   updateStartLabel();
 }
 function updateStartLabel(){
   const b=$('startBtn');
-  if(isPass()){b.textContent=listening?'Stop':G.turn>1?'Play again':'Start the song';return}
+  if(isPass()){b.textContent=listening?'Stop':over()?'Play again':'Start the song';return}
   if(isTune()){b.textContent=listening?(isFree()?'■ Stop & autotune':'■ Stop'):'⏺ Record';return}
   if(listening){b.textContent=isAlong()?'Stop':isGame()?'Pause':'Stop listening';return}
   if(!isGame()){b.textContent=isAlong()?'Start sing-along':'Start listening';return}
-  b.textContent=G.turn>1?'Play again':(G.running&&!isAlong()?'Resume ':'Start ')+P[G.turn].name+"'s turn";
+  b.textContent=over()?'Play again':(G.running&&!isAlong()?'Resume ':'Start ')+P[cp()].name+"'s turn";
 }
-function newRound(){G={turn:0,running:false,t0:0,times:[null,null]};$('clock').textContent=isAlong()?'—':'0.0 s';buildSeq();renderBoard()}
+function newRound(){calcOrd();G={turn:0,running:false,t0:0,times:ORD.map(()=>null)};$('clock').textContent=isAlong()?'—':'0.0 s';buildSeq();renderBoard()}
 function finishTurn(){
-  const i=G.turn,t=G.times[i];
-  const L=bestKey(),hiWins=hiLvl(L);if(P[i].bests[L]==null||(hiWins?t>P[i].bests[L]:t<P[i].bests[L]))P[i].bests[L]=t;
-  if(i===0){
-    G.turn=1;buildSeq();$('clock').textContent='0.0 s';
-    $('clock').textContent=hiWins?'—':'0.0 s';
-    showResult('🎤',`${P[0].name}: ${fmtL(t)}`,`Great singing! Now it's ${P[1].name}'s turn. Tap Start when ready.`);
+  const k=G.turn,pi=ORD[k],t=G.times[k];
+  const L=bestKey(),hiWins=hiLvl(L);if(P[pi].bests[L]==null||(hiWins?t>P[pi].bests[L]:t<P[pi].bests[L]))P[pi].bests[L]=t;
+  if(k<ORD.length-1){
+    G.turn++;buildSeq();$('clock').textContent=hiWins?'—':'0.0 s';
+    showResult('🎤',`${P[pi].name}: ${fmtL(t)}`,`Great singing! Now it's ${P[ORD[G.turn]].name}'s turn. Tap Start when ready.`);
   }else{
-    const [a,b]=G.times,w=hiWins?(Math.round(a)===Math.round(b)?-1:(a>b?0:1)):(Math.abs(a-b)<50?-1:(a<b?0:1));
-    if(w>=0)P[w].wins++;H.push([a,b,w,bestKey()]);G.turn=2;
-    showResult('🏆',w<0?"It's a tie!":`${P[w].name} wins!`,`${LEVELS[lvl()]}${isSong()?' ('+SONGS[songId()].name+')':''} — ${P[0].name}: ${fmtL(a)} · ${P[1].name}: ${fmtL(b)}. You're both wonderful singers!`);
+    G.turn=ORD.length;endRound(G.times,hiWins);
   }
   saveGame();renderBoard();
 }
-function showResult(ic,t,b){$('resI').textContent=ic;$('resT').textContent=t;$('resB').textContent=b;
-  const nx=G.turn>1&&NEXT[lvl()];$('resNext').classList.toggle('hide',!nx);if(nx)$('resNext').textContent='Next: '+LEVELS[NEXT[lvl()]];
+// decide the round winner from G-ordered scores; ties when the top two are (nearly) equal
+function endRound(sc,hiWins){
+  const L=bestKey(),idxs=ORD.map((pi,k)=>[pi,sc[k]]).filter(x=>x[1]!=null).sort((a,b)=>hiWins?b[1]-a[1]:a[1]-b[1]);
+  const same=(a,b)=>hiWins?Math.round(a)===Math.round(b):Math.abs(a-b)<50;
+  const w=idxs.length===0?null:idxs.length>1&&same(idxs[0][1],idxs[1][1])?null:idxs[0][0];
+  if(w!=null&&ORD.length>1)P[w].wins++;
+  H.push({lvl:L,res:ORD.map((pi,k)=>[P[pi].name,sc[k]]),w:w==null?null:P[w].name});
+  const lines=idxs.map(([pi,v],r)=>`${['🥇','🥈','🥉'][r]||(r+1)+'.'} ${P[pi].name}: ${fmtL(v)}`).join('\n');
+  const all=ORD.length>2?'You\'re all wonderful singers!':ORD.length===2?"You're both wonderful singers!":"You're a wonderful singer!";
+  showResult('🏆',ORD.length<2?`${P[ORD[0]].name}: ${fmtL(sc[0])}`:w==null?"It's a tie!":`${P[w].name} wins!`,`${LEVELS[lvl()]}${isSong()?' ('+SONGS[songId()].name+')':''}\n${lines}\n${all}`);
+}
+function showResult(ic,t,b){$('resI').textContent=ic;$('resT').textContent=t;$('resB').textContent=b;$('resB').style.whiteSpace='pre-line';
+  const nx=over()&&NEXT[lvl()];$('resNext').classList.toggle('hide',!nx);if(nx)$('resNext').textContent='Next: '+LEVELS[NEXT[lvl()]];
   $('ovl').classList.add('show');(nx?$('resNext'):$('resOk')).focus()}
 setInterval(()=>{if(isGame()&&G.running&&!isAlong())$('clock').textContent=fmt(performance.now()-G.t0)},100);
 const PRAISE=[["Great job!","You're a wonderful singer!"],["Beautiful!","You're a wonderful singer!"],["Wow, right on pitch!","You're a wonderful singer!"],["Fantastic!","You're a wonderful singer!"],["Perfect note!","You're a wonderful singer!"]];
 function buildSeq(){
-  const base=isGame()?+P[Math.min(G.turn,1)].key:+keySel.value,d=$('dir').value;
+  const base=isGame()?+P[cp()].key:+keySel.value,d=$('dir').value;
   let s;
   if(isSong()){
     if(isPass()&&SONGS[songId()].lines.length<2)$('song').value='twinkle';
-    s=[];SONGS[songId()].lines.forEach((L,ln)=>L.forEach(([o,l,bt=1])=>{const b0=isPass()?+P[ln%2].key:base;s.push({m:b0+o,sol:solOf(o),lyr:l,bt,ln})}));
+    s=[];SONGS[songId()].lines.forEach((L,ln)=>L.forEach(([o,l,bt=1])=>{const b0=isPass()?+P[ORD[ln%ORD.length]].key:base;s.push({m:b0+o,sol:solOf(o),lyr:l,bt,ln})}));
   }
   else{
     s=SCALE.map((o,i)=>({m:base+o,sol:SOL_UP[i],bt:1}));
@@ -467,7 +492,7 @@ function advance(){
   hist=[];holdMs=0;idx++;
   if(idx>=seq.length){
     idx=seq.length;renderLadderDone();stop();$('cmd').textContent='Great job!';$('cmd').style.color='var(--good)';
-    if(isGame()){if(G.turn<2&&G.times[G.turn]!=null)finishTurn();return}
+    if(isGame()){if(!over()&&G.times[G.turn]!=null)finishTurn();return}
     $('win').style.display='block';return;
   }
   renderLadder();
@@ -501,7 +526,7 @@ function alongFrame(dt){
   if(ni>=0&&ni!==idx){
     if(lvl()==='sudden'&&ni>idx&&A.fr[idx]&&A.ok[idx]/A.fr[idx]<.25){A.failAt=idx;finishAlong();return}
     idx=ni;hist=[];renderLadder();
-    if(isPass())$('turnLbl').textContent='🎤 '+P[seq[ni].ln%2].name+"'s line";
+    if(isPass())$('turnLbl').textContent='🎤 '+P[ORD[seq[ni].ln%ORD.length]].name+"'s line";
   }
   analyser.getFloatTimeDomainData(buf);
   const f=detect(buf,ctx.sampleRate);
@@ -535,14 +560,13 @@ function finishAlong(){
     showResult(got===seq.length?'🏆':'💥',got===seq.length?'You sang every note!':`You made it ${got} of ${seq.length} notes`,"You're a wonderful singer! Try again to go further.");return;
   }
   if(isPass()){
-    const sc=[0,1].map(p=>{let f=0,o=0;seq.forEach((n,i)=>{if(n.ln%2===p){f+=A.fr[i];o+=A.ok[i]}});return f?100*o/f:0});
+    const sc=ORD.map((pi,k)=>{let f=0,o=0;seq.forEach((n,i)=>{if(n.ln%ORD.length===k){f+=A.fr[i];o+=A.ok[i]}});return f?100*o/f:null});
     earned=A.fr.map((f,i)=>{const r=f?A.ok[i]/f:0;return r>=.6?3:r>=.4?2:r>=.2?1:0});
     stop();idx=seq.length;renderLadder();drawHwy(A.total+.3);
-    G.times=sc;G.running=false;G.turn=2;
-    const L=bestKey();sc.forEach((v,i)=>{if(P[i].bests[L]==null||v>P[i].bests[L])P[i].bests[L]=v});
-    const w=Math.round(sc[0])===Math.round(sc[1])?-1:(sc[0]>sc[1]?0:1);if(w>=0)P[w].wins++;H.push([sc[0],sc[1],w,L]);saveGame();renderBoard();
+    G.times=sc;G.running=false;G.turn=ORD.length;
+    const L=bestKey();sc.forEach((v,k)=>{const p=P[ORD[k]];if(v!=null&&(p.bests[L]==null||v>p.bests[L]))p.bests[L]=v});
     $('cmd').textContent='Song complete!';$('cmd').style.color='var(--good)';
-    showResult('🏆',w<0?"It's a tie!":`${P[w].name} wins!`,`${SONGS[songId()].name} — ${P[0].name}: ${Math.round(sc[0])}% · ${P[1].name}: ${Math.round(sc[1])}%. You're both wonderful singers!`);return;
+    endRound(sc,true);saveGame();renderBoard();return;
   }
   const fr=A.fr.reduce((a,b)=>a+b,0),score=fr?100*A.ok.reduce((a,b)=>a+b,0)/fr:0;
   earned=A.fr.map((f,i)=>{const r=f?A.ok[i]/f:0;return r>=.6?3:r>=.4?2:r>=.2?1:0});
@@ -566,7 +590,7 @@ function drawHwy(st){
     const a=x(notes[i].s),b=x(notes[i].e)-3;if(b<0||a>W)return;
     if($('blind').checked&&A.on&&st>A.total*.3&&notes[i].s>st+.05)return;
     const cur=st>=notes[i].s&&st<notes[i].e,past=st>=notes[i].e;
-    const p2=isPass()&&n.ln%2;g.fillStyle=cur?(p2?'#0b7f8a':'#5b3fd6'):past?(earned[i]>=2?'#1e9e63':'#b9aee6'):(p2?'#3fb5bf':'#8f7be8');g.globalAlpha=past&&earned[i]==null?.45:1;
+    const p2=isPass()&&(n.ln%ORD.length)%2;g.fillStyle=cur?(p2?'#0b7f8a':'#5b3fd6'):past?(earned[i]>=2?'#1e9e63':'#b9aee6'):(p2?'#3fb5bf':'#8f7be8');g.globalAlpha=past&&earned[i]==null?.45:1;
     g.beginPath();g.roundRect?g.roundRect(a,y(n.m)-7,Math.max(4,b-a),14,7):g.rect(a,y(n.m)-7,Math.max(4,b-a),14);g.fill();
     g.globalAlpha=1;g.fillStyle=ink;g.font=(cur?'bold ':'')+'14px system-ui,sans-serif';
     const w=n.lyr.replace(/[(),]/g,'');if(!n.lyr.startsWith('('))g.fillText(w,a+2,y(n.m)-17);
@@ -661,9 +685,9 @@ $('startBtn').onclick=async()=>{
   if(listening){
     if(A.on){abortAlong();stop();return}
     const fr=isFree();stop();if(fr)processTune();return}
-  if(isPass()){newRound();G.running=true;$('turnLbl').textContent='🎤 '+P[0].name+' sings first';}
+  if(isPass()){newRound();G.running=true;$('turnLbl').textContent='🎤 '+P[ORD[0]].name+' sings first';}
   else if(isGame()){
-    if(G.turn>1)newRound();
+    if(over())newRound();
     if(!G.running||isAlong()){buildSeq();G.times[G.turn]=null;G.running=true;G.t0=performance.now();renderBoard()}
   }else if(idx>=seq.length||isAlong())buildSeq();
   const ok=await start();
@@ -673,7 +697,7 @@ $('playBtn').onclick=()=>playNote(seq[Math.min(idx,seq.length-1)].m);
 $('skipBtn').onclick=()=>{if(idx<seq.length)advance()};
 $('prevBtn').onclick=()=>{if(idx>0){idx--;$('win').style.display='none';renderLadder();if(listening&&$('autoPlay').checked)playNote(seq[idx].m)}};
 $('resetBtn').onclick=()=>{
-  if(isGame()){stop();if(G.turn>1){newRound();return}G.running=false;G.times[G.turn]=null;$('clock').textContent='0.0 s';buildSeq();renderBoard();$('cmd').textContent='Tap Start';return}
+  if(isGame()){stop();if(over()){newRound();return}G.running=false;G.times[G.turn]=null;$('clock').textContent='0.0 s';buildSeq();renderBoard();$('cmd').textContent='Tap Start';return}
   buildSeq();if(listening&&$('autoPlay').checked)playNote(seq[0].m)};
 $('resOk').onclick=()=>$('ovl').classList.remove('show');
 $('resNext').onclick=()=>{$('ovl').classList.remove('show');$('level').value=NEXT[lvl()]||'scale';levelChanged()};
@@ -686,10 +710,16 @@ function levelChanged(){
 }
 $('level').onchange=levelChanged;
 $('song').onchange=levelChanged;
-for(const i of [0,1]){
-  $('name'+i).oninput=e=>{P[i].name=e.target.value.trim()||(i?'Player 2':'Player 1');saveGame();renderBoard()};
-  $('key'+i).onchange=e=>{P[i].key=+e.target.value;saveGame();if(G.turn===i&&!G.running)buildSeq()};
-}
+// roster editing (event delegation on the player cards)
+$('pls').addEventListener('input',e=>{const c=e.target.closest('.pl');if(!c||e.target.dataset.act!=='name')return;P[+c.dataset.i].name=e.target.value.trim()||'Singer';saveGame();$('turnLbl').textContent=over()?'Round over — tap Play again':P[cp()].name+"'s turn"});
+$('pls').addEventListener('change',e=>{const c=e.target.closest('.pl');if(!c)return;const i=+c.dataset.i;if(e.target.dataset.act==='key'){P[i].key=+e.target.value;saveGame();if(cp()===i&&!G.running)buildSeq()}if(e.target.dataset.act==='name')renderBoard()});
+let delArm=null;
+$('pls').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.closest('.pl').dataset.i,act=b.dataset.act;
+  if(act==='on'){if(G.running)return;P[i].on=!P[i].on;saveGame();newRound()}
+  if(act==='del'){if(G.running)return;if(delArm!==i){delArm=i;b.textContent='✓?';b.style.color='var(--bad)';setTimeout(()=>{if(delArm===i){delArm=null;renderBoard()}},2500);return}
+    delArm=null;P.splice(i,1);saveGame();newRound()}});
+$('addBtn').onclick=()=>{if(G.running)return;const n=$('addName').value,sg=SINGERS.find(x=>x[0]===n);P.push(mkP(n||('Singer '+(P.length+1)),sg?sg[1]:48));saveGame();newRound();
+  if(!n){const ins=$('pls').querySelectorAll('input');const last=ins[ins.length-1];if(last){last.focus();last.select()}}};
 let rsT=0;
 $('resetScore').onclick=()=>{
   const b=$('resetScore');
