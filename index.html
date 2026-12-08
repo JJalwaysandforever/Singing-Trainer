@@ -61,6 +61,11 @@ label{font-size:13px;color:var(--mute);display:block}
 .res{background:var(--card);border-radius:22px;padding:24px;text-align:center;width:min(92vw,400px);box-shadow:0 12px 40px #0006}
 .res .ic{font-size:54px;line-height:1}.res h2{font-size:30px;margin:6px 0;line-height:1.15}.res p{margin:0 0 16px;font-size:17px}
 .hide{display:none!important}
+.sens{margin-bottom:14px}.sens .top{display:flex;justify-content:space-between;align-items:baseline}.sens b{font-size:15px}
+.sens input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.lvlbar{position:relative;height:12px;border-radius:6px;background:light-dark(#eee,#2c2838);overflow:hidden}
+.lvlbar i{position:absolute;left:0;top:0;bottom:0;width:0;background:#b9aee6;transition:width .08s linear}.lvlbar i.on{background:var(--good)}
+.lvlbar u{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.5}
 .navl{display:inline-flex;align-items:center;min-height:44px;font-weight:700;color:light-dark(#5b3fd6,#b9a8ff);text-decoration:none}
 .ladder.lyr .step b{overflow:hidden;text-overflow:ellipsis}
 .hwy{position:relative;height:210px;margin-top:10px;border-radius:14px;background:light-dark(#f4f1fa,#1a1724);overflow:hidden}
@@ -150,6 +155,12 @@ label{font-size:13px;color:var(--mute);display:block}
 </div>
 
 <div class="card">
+  <div class="sens">
+    <div class="top"><label for="sens">Microphone sensitivity</label><b id="sensV">Normal</b></div>
+    <input type="range" id="sens" min="0" max="10" step="1" value="5" aria-describedby="sensHelp">
+    <div class="lvlbar" aria-hidden="true"><i id="lvlI"></i><u id="lvlU"></u></div>
+    <p class="msg" id="sensHelp" style="text-align:start">Turn it up if the app doesn’t hear you, down if it reacts to background noise. While listening, the bar turns green when your voice is loud enough to count.</p>
+  </div>
   <div class="set">
     <div><label for="mode">Mode</label><select id="mode"><option value="game">2-player game</option><option value="practice">Practice</option></select></div>
     <div id="keyWrap"><label for="key">Starting "Do"</label><select id="key"></select></div>
@@ -202,7 +213,17 @@ for(const k of ['dir','tol','holdT','mode','level','tempo','tuneSrc','tuneStr','
 if(saved.anyOct!==undefined)$('anyOct').checked=saved.anyOct;
 if(saved.autoPlay!==undefined)$('autoPlay').checked=saved.autoPlay;
 if(saved.guide!==undefined)$('guide').checked=saved.guide;
-function save(){try{localStorage.setItem('drmSettings',JSON.stringify({song:$('song').value,tuneSrc:$('tuneSrc').value,tuneStr:$('tuneStr').value,guide:$('guide').checked,tempo:$('tempo').value,level:$('level').value,mode:$('mode').value,key:keySel.value,dir:$('dir').value,tol:$('tol').value,holdT:$('holdT').value,anyOct:$('anyOct').checked,autoPlay:$('autoPlay').checked}))}catch(e){}}
+// ---- mic sensitivity: input gain 0.1x … 10x ----
+let inGain=null;
+const sensGain=()=>Math.pow(10,(+$('sens').value-5)/5);
+function showSens(){const v=+$('sens').value;$('sensV').textContent=(v<=2?'Low':v<=4?'Lower':v===5?'Normal':v<=7?'Higher':'High')+' · ×'+(sensGain()<1?sensGain().toFixed(2):sensGain().toFixed(1));if(inGain)inGain.gain.value=sensGain()}
+if(saved.sens!==undefined)$('sens').value=saved.sens;
+$('sens').oninput=()=>{showSens();save()};
+showSens();
+// level bar: 0.012 RMS is the loudness the pitch detector needs
+const LV_MAX=.08;$('lvlU').style.left=(100*.012/LV_MAX)+'%';
+setInterval(()=>{const i=$('lvlI');if(!listening||!analyser){i.style.width='0';return}const d=new Float32Array(analyser.fftSize);analyser.getFloatTimeDomainData(d);let r=0;for(let k=0;k<d.length;k++)r+=d[k]*d[k];r=Math.sqrt(r/d.length);i.style.width=Math.min(100,100*r/LV_MAX)+'%';i.classList.toggle('on',r>=.012)},100);
+function save(){try{localStorage.setItem('drmSettings',JSON.stringify({sens:$('sens').value,song:$('song').value,tuneSrc:$('tuneSrc').value,tuneStr:$('tuneStr').value,guide:$('guide').checked,tempo:$('tempo').value,level:$('level').value,mode:$('mode').value,key:keySel.value,dir:$('dir').value,tol:$('tol').value,holdT:$('holdT').value,anyOct:$('anyOct').checked,autoPlay:$('autoPlay').checked}))}catch(e){}}
 
 let seq=[],idx=0,stars=0,earned=[];
 // Song library (all public domain). Each note: [semitones from Do, syllable, beats (default 1)]. "-" joins syllables; "(…)" = held over.
@@ -349,7 +370,7 @@ async function start(){
   try{
     stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:isAlong()&&$('guide').checked,noiseSuppression:false,autoGainControl:false}});
   }catch(e){$('msg').textContent='Microphone blocked. Allow mic access in your browser settings and try again.';return false}
-  const src=ctx.createMediaStreamSource(stream);
+  const raw=ctx.createMediaStreamSource(stream),src=ctx.createGain();src.gain.value=sensGain();raw.connect(src);inGain=src;
   analyser=ctx.createAnalyser();analyser.fftSize=4096;src.connect(analyser);
   buf=new Float32Array(analyser.fftSize);
   listening=true;updateStartLabel();

@@ -101,7 +101,8 @@ async function micOn(ec=false){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say('This browser can’t use the microphone.');return false}
   try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:ec,noiseSuppression:false,autoGainControl:false}})}
   catch(e){say('Microphone blocked — allow it in your browser settings.');return false}
-  srcNode=ctx.createMediaStreamSource(stream);analyser=ctx.createAnalyser();analyser.fftSize=4096;srcNode.connect(analyser);buf=new Float32Array(4096);hist=[];return true;
+  let sv=5;try{const st=JSON.parse(localStorage.getItem('drmSettings')||'{}');if(st.sens!=null)sv=+st.sens}catch(e){}
+  const raw=ctx.createMediaStreamSource(stream);srcNode=ctx.createGain();srcNode.gain.value=Math.pow(10,(sv-5)/5);raw.connect(srcNode);analyser=ctx.createAnalyser();analyser.fftSize=4096;srcNode.connect(analyser);buf=new Float32Array(4096);hist=[];return true;
 }
 function micOff(){stopRec();if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
 function detect(b,sr){
