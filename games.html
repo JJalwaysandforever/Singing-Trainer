@@ -150,7 +150,7 @@ async function begin(ec=false){if(!(await micOn(ec)))return false;running=true;$
 function end(){running=false;cancelAnimationFrame(raf);micOff();stopAll();$('go').textContent='Start';$('again').classList.add('hide')}
 function finish(score,detail,icon='🎉'){
   end();const id=G.id,b=BEST[id]||(BEST[id]=[null,null]),fm=G.fmt;
-  let nb='';if(b[cur]==null||score>b[cur]){b[cur]=score;nb=' New personal best!'}
+  let nb='';if(b[cur]==null||score>b[cur]){b[cur]=score;if(score>0)nb=' New personal best!'}
   const L=LAST[id]||(LAST[id]=[null,null]);L[cur]=score;saveBest();renderLB();
   let win='';if(L[0]!=null&&L[1]!=null){const w=L[0]===L[1]?-1:(L[0]>L[1]?0:1);win=`\n🏆 ${w<0?"It's a tie!":esc(P[w].name)+' wins this round!'} (${fm(L[0])} vs ${fm(L[1])})`;LAST[id]=[null,null]}
   $('rI').textContent=win?'🏆':icon;$('rT').textContent=`${P[cur].name}: ${fm(score)}`;
@@ -298,6 +298,59 @@ GAMES.push({id:'snake',em:'🐍',title:'Pitch Snake',desc:'Your voice steers the
     for(let i=this.body.length-1;i>=0;i--){g.fillStyle=i===0?'#1e9e63':(i%2?'#2fb879':'#25a56b');g.beginPath();g.arc(hx-i*step*.9,y(this.body[i]),i===0?11:Math.max(5,9-i*.04),0,7);g.fill()}
     g.fillStyle='#fff';g.beginPath();g.arc(hx+4,y(this.rel)-4,3,0,7);g.fill();g.fillStyle='#000';g.beginPath();g.arc(hx+5,y(this.rel)-4,1.5,0,7);g.fill();
     if(this.miss>=3)finish(this.eat,`Your snake ate ${this.eat} notes.`,'🐍');
+  }});
+
+// 8. Sky Singer (voice-controlled flyer) ---------------------
+GAMES.push({id:'sky',em:'🐤',title:'Sky Singer',desc:'Fly a little songbird through the gaps! Sing higher to rise, lower to dip, and go quiet to drop. Each gap is labeled with the note to aim for.',
+  fmt:v=>v+(v===1?' gap':' gaps'),
+  html:()=>`<div class="big" id="sc">0</div><div class="fig" style="height:360px"><canvas id="cv"></canvas></div><div class="say" id="say">Tap Start</div><label class="chk"><input type="checkbox" id="skyEasy"> Easy mode (wider gaps, slower)</label>`,
+  init(){this.reset();setTimeout(()=>this.draw(0),30)},
+  reset(){this.rel=3;this.vy=0;this.pipes=[];this.score=0;this.t=0;this.next=0;this.flap=0;this.dead=false;this.clouds=[0,1,2,3].map(i=>({x:i*130+rnd(60),y:20+rnd(90),s:.6+Math.random()*.6}))},
+  async start(){this.reset();this.easy=$('skyEasy').checked;if(!(await begin()))return;this.ready=1;this.heard=0;$('sc').textContent='0';say('Start singing to take off!','')},
+  frame(dt){
+    const lo=-6,hi=13,sm=pitch();this.t+=dt;const easy=this.easy;
+    if(this.ready>0){if(sm!=null){this.heard+=dt;if(this.heard>400){this.ready=0;this.next=1200;say('Fly!','var(--good)')}let r=sm-DO();r+=12*Math.round((this.rel-r)/12);this.rel+=(Math.max(lo+1,Math.min(hi-1,r))-this.rel)*Math.min(1,dt/120)}this.draw(dt);return}
+    // voice pulls the bird toward the sung note; silence = gravity
+    if(sm!=null){let r=sm-DO();r+=12*Math.round((this.rel-r)/12);r=Math.max(lo,Math.min(hi,r));const want=(r-this.rel)*7;this.vy+=(want-this.vy)*Math.min(1,dt/80);this.flap+=dt}
+    else{this.vy-=(easy?9:13)*dt/1000}
+    this.vy=Math.max(-14,Math.min(14,this.vy));this.rel+=this.vy*dt/1000;
+    if(this.rel>hi-.3){this.rel=hi-.3;this.vy=Math.min(0,this.vy)}
+    const speed=(easy?95:120)+this.score*(easy?2:3),gap=Math.max(easy?3.4:2.4,(easy?4.8:4)-this.score*.08);
+    this.next-=dt;if(this.next<=0){const d=[-3,-2,-1,0,1,2,3,4,5,6,7,8][rnd(12)];this.pipes.push({x:1,c:deg2semi(d),d,g:gap,passed:false});this.next=(easy?2600:2100)-Math.min(700,this.score*25)}
+    this.speed=speed;
+    this.draw(dt);
+    if(this.dead||this.rel<=lo+.15){this.dead=true;finish(this.score,this.score?`Your bird flew through ${this.score} gaps.`:'Sing as the gaps come in — aim for the note in each gap.','🐤')}
+  },
+  draw(dt){
+    const cv=$('cv');if(!cv)return;const [g,W,H]=fitCanvas(cv),lo=-6,hi=13,y=r=>H-28-(r-lo)/(hi-lo)*(H-40),bx=W*.28,PW=54;
+    // sky + clouds + ground
+    const sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#7cc6f2');sky.addColorStop(1,'#d6effa');g.fillStyle=sky;g.fillRect(0,0,W,H);
+    const sp=(this.speed||60)*dt/1000;
+    g.fillStyle='rgba(255,255,255,.85)';for(const c of this.clouds){c.x-=sp*.3*c.s;if(c.x<-80){c.x=W+rnd(60);c.y=20+rnd(90)}g.beginPath();g.ellipse(c.x,c.y,34*c.s,13*c.s,0,0,7);g.ellipse(c.x+18*c.s,c.y-8*c.s,20*c.s,12*c.s,0,0,7);g.fill()}
+    g.font='11px system-ui';g.fillStyle='rgba(20,40,70,.45)';for(let d=-3;d<=8;d++){const yy=y(deg2semi(d));g.fillRect(0,yy,10,1);g.fillText(solOfDeg(d),12,yy+4)}
+    // pipes
+    for(const p of this.pipes){
+      if(this.speed&&!this.dead&&(this.ready||0)<=0)p.x-=sp/W;
+      const px=p.x*W,top=y(p.c+p.g/2),bot=y(p.c-p.g/2);
+      for(const [a,b] of [[0,top],[bot,H-24]]){const gr=g.createLinearGradient(px,0,px+PW,0);gr.addColorStop(0,'#3fae49');gr.addColorStop(.5,'#6fd46f');gr.addColorStop(1,'#2e8b3a');g.fillStyle=gr;g.fillRect(px,a,PW,b-a);g.fillStyle='#2a7a33';g.fillRect(px-4,a===0?b-12:a,PW+8,12)}
+      g.fillStyle='rgba(255,255,255,.9)';g.font='bold 13px system-ui';g.textAlign='center';g.fillText(solOfDeg(p.d),px+PW/2,(top+bot)/2+5);g.textAlign='start';
+      if(!this.dead&&(this.ready||0)<=0){
+        if(bx+11>px&&bx-11<px+PW){const by=y(this.rel);if(by-10<top||by+10>bot)this.dead=true}
+        if(!p.passed&&px+PW<bx-11){p.passed=true;this.score++;$('sc').textContent=this.score;say('✓ '+this.score,'var(--good)')}
+      }
+    }
+    this.pipes=this.pipes.filter(p=>p.x*W>-PW-10);
+    g.fillStyle='#d9b86a';g.fillRect(0,H-24,W,24);g.fillStyle='#7cc35a';g.fillRect(0,H-24,W,5);
+    // songbird (original design): round body, wing that flutters while singing, music note trail
+    const by=y(this.rel),tilt=Math.max(-.5,Math.min(.6,-(this.vy||0)/20));
+    g.save();g.translate(bx,by);g.rotate(tilt);
+    g.fillStyle='#ff8fab';g.beginPath();g.ellipse(0,0,14,12,0,0,7);g.fill();
+    g.fillStyle='#ffd1dc';g.beginPath();g.ellipse(2,4,8,6,0,0,7);g.fill();
+    const wing=Math.sin((this.flap||0)/50)*5;g.fillStyle='#e0607e';g.beginPath();g.ellipse(-4,1+wing*.3,7,4+Math.abs(wing)*.5,-.4,0,7);g.fill();
+    g.fillStyle='#fff';g.beginPath();g.arc(6,-4,4,0,7);g.fill();g.fillStyle='#222';g.beginPath();g.arc(7,-4,2,0,7);g.fill();
+    g.fillStyle='#ffb020';g.beginPath();g.moveTo(12,-1);g.lineTo(19,1);g.lineTo(12,4);g.fill();
+    g.restore();
+    if(hist.length>=2&&(this.ready||0)<=0){g.fillStyle='rgba(91,63,214,.7)';g.font='bold 14px system-ui';g.fillText('♪',bx-26,by-8+Math.sin(this.t/120)*3)}
   }});
 
 // 7. Harmony Mode -----------------------------------------------
