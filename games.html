@@ -564,16 +564,21 @@ GAMES.push({id:'tug',em:'🪢',cat:'duet',title:'Tug of War',desc:'Two players t
     <div class="tgt"><small id="who">&nbsp;</small><div class="tgtN" id="tn">—</div></div>${meterHTML()}<div class="say" id="say">Tap Start</div>`,
   init(){$('tn0').textContent='← '+P[0].name;$('tn1').textContent=P[1].name+' →'},
   async start(){if(!(await begin()))return;this.pos=0;this.turn=0;this.n=0;$('again').classList.remove('hide');this.ask()},
-  ask(){this.d=rnd(8);this.tg=P[this.turn].key+deg2semi(this.d);this.lock=0;this.t=0;$('who').textContent=P[this.turn].name+'’s turn — sing:';$('tn').textContent=solOfDeg(this.d);playSeq([this.tg],.5,.55)},
-  again(){playSeq([this.tg],.5,.55)},
+  ask(){this.d=rnd(8);this.tg=P[this.turn].key+deg2semi(this.d);this.lock=0;this.t=0;$('who').textContent=P[this.turn].name+'’s turn — sing:';$('tn').textContent=solOfDeg(this.d);this.mid=false;this.cue()},
+  // walk up the scale from Do to the target note, then repeat the target twice
+  cue(){const key=P[this.turn].key,ms=[];for(let i=0;i<=this.d;i++)ms.push(key+deg2semi(i));ms.push(this.tg,this.tg);
+    playRhythm(ms,ms.map((m,i)=>i<=this.d?1:1.6),.4);say('Listen: Do up to '+solOfDeg(this.d)+'…','')},
+  again(){this.cue()},
   frame(dt,now){if(now<busyUntil)return;const sm=pitch();setMeter(sm==null?null:centsTo(sm,this.tg));this.t+=dt;
+    if(!this.mid&&this.t>2500){this.mid=true;playSeq([this.tg],.7,.75);say('One more time: '+solOfDeg(this.d),'');return}
+    {const c=sm==null?null:centsTo(sm,this.tg);say(c==null?P[this.turn].name+': sing '+solOfDeg(this.d)+'!':Math.abs(c)<=45?'✓ Hold it…':(c<0?'⬆ Higher':'⬇ Lower')+' — '+solOfDeg(this.d),c!=null&&Math.abs(c)<=45?'var(--good)':'')}
     const after=ok=>{if(ok){this.pos+=this.turn?1:-1;say('💪 '+P[this.turn].name+' pulls!','var(--good)')}else say('Missed!','var(--bad)');
       $('knot').style.left=(50+this.pos*11)+'%';this.n++;
       if(Math.abs(this.pos)>=4||this.n>=24){const w=this.pos<0?0:this.pos>0?1:-1;end();
         if(w>=0){const b=BEST.tug||(BEST.tug=[0,0]);b[w]=(b[w]||0)+1;saveBest();renderLB();awardCheck('tug',1,w)}
         overlay('🪢',w<0?'It’s a draw!':P[w].name+' wins!',"You're both wonderful singers!");return}
       this.turn=1-this.turn;busyUntil=performance.now()+700;setTimeout(()=>{if(running)this.ask()},700)};
-    if(lockOn(this,sm,this.tg,dt,45,400))after(true);else if(this.t>5000)after(false)}});
+    if(lockOn(this,sm,this.tg,dt,45,400))after(true);else if(this.t>6000)after(false)}});
 
 // Chord Stack -------------------------------------------------
 GAMES.push({id:'chord',em:'🎹',cat:'duet',title:'Chord Stack',desc:'Build a 3-part chord out of your own voices! Record Do, then Mi, then Sol (switch singers between layers if you like). Then hear them all together.',fmt:v=>Math.round(v)+'%',
