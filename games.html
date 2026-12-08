@@ -42,6 +42,11 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--warn);outline-
 .res .ic{font-size:54px;line-height:1}.res h3{font-size:28px;margin:6px 0;line-height:1.15}.res p{margin:0 0 14px;font-size:17px}
 .res button{width:100%;margin-top:8px}
 .hide{display:none!important}
+.mcat{grid-column:1/-1;margin:10px 0 0;font-size:15px;color:var(--mute)}.mcat:first-child{margin-top:0}
+.tgt{text-align:center;margin-top:8px}.tgtN{font-size:56px;font-weight:800;line-height:1.05;color:var(--acc2)}.tgt small{color:var(--mute)}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px}
+.bdg{border-radius:12px;padding:8px 6px;text-align:center;background:var(--soft);opacity:.45;filter:grayscale(1)}.bdg.on{opacity:1;filter:none;background:light-dark(#fff4d6,#3a3020)}
+.bdg em{font-style:normal;font-size:26px;display:block}.bdg b{display:block;font-size:13px;line-height:1.2}.bdg small{display:block;font-size:11px;color:var(--mute);line-height:1.25}
 label.chk{display:flex;align-items:center;gap:8px;font-size:15px;margin-top:10px}label.chk input{width:22px;height:22px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -57,6 +62,7 @@ label.chk{display:flex;align-items:center;gap:8px;font-size:15px;margin-top:10px
   <div class="chips"><button class="chip" id="pc0"></button><button class="chip" id="pc1"></button></div>
 </div>
 
+<div class="card" id="daily"></div>
 <div class="card"><div class="menu" id="menu"></div></div>
 
 <div class="card" id="stage">
@@ -66,6 +72,7 @@ label.chk{display:flex;align-items:center;gap:8px;font-size:15px;margin-top:10px
   <div class="row"><button class="main" id="go">Start</button><button id="again" class="hide">▶ Hear again</button></div>
   <div class="lb" id="lb"></div>
 </div>
+<div class="card" id="shelf"></div>
 </main>
 
 <div class="ovl" id="ovl"><div class="res" role="dialog"><div class="ic" id="rI">🎉</div><h3 id="rT"></h3><p id="rB"></p>
@@ -91,7 +98,7 @@ let BEST={},LAST={};try{BEST=JSON.parse(localStorage.getItem('drmGamesBest')||'{
 const saveBest=()=>{try{localStorage.setItem('drmGamesBest',JSON.stringify(BEST));localStorage.setItem('drmGamesCur',cur)}catch(e){}};
 const DO=()=>P[cur].key;
 function renderPlayers(){for(const i of [0,1]){const b=$('pc'+i);b.innerHTML=`${esc(P[i].name)}<small>Do = ${mname(P[i].key)}</small>`;b.classList.toggle('on',i===cur)}}
-for(const i of [0,1])$('pc'+i).onclick=()=>{if(running)return;cur=i;saveBest();renderPlayers();renderLB()};
+for(const i of [0,1])$('pc'+i).onclick=()=>{if(running)return;cur=i;saveBest();renderPlayers();renderLB();if(typeof renderShelf==='function'&&$('shelf').firstChild)renderShelf()};
 
 // ---- audio ----
 let ctx=null,analyser=null,buf=null,stream=null,srcNode=null,busyUntil=0,hist=[];
@@ -154,8 +161,9 @@ function finish(score,detail,icon='🎉'){
   const L=LAST[id]||(LAST[id]=[null,null]);L[cur]=score;saveBest();renderLB();
   let win='';if(L[0]!=null&&L[1]!=null){const w=L[0]===L[1]?-1:(L[0]>L[1]?0:1);win=`\n🏆 ${w<0?"It's a tie!":esc(P[w].name)+' wins this round!'} (${fm(L[0])} vs ${fm(L[1])})`;LAST[id]=[null,null]}
   $('rI').textContent=win?'🏆':icon;$('rT').textContent=`${P[cur].name}: ${fm(score)}`;
-  $('rB').textContent=`${detail}${nb} You're a wonderful singer!${win}`;$('rB').style.whiteSpace='pre-line';
-  const other=1-cur;$('rNext').textContent=`Now ${P[other].name}'s turn`;$('rNext').onclick=()=>{cur=other;saveBest();renderPlayers();renderLB();$('ovl').classList.remove('show')};
+  const extra=dailyCheck(id,score)+awardCheck(id,score).map(b=>'\n🏅 New badge: '+b).join('');
+  $('rB').textContent=`${detail}${nb} You're a wonderful singer!${win}${extra}`;$('rNext').classList.remove('hide');$('rB').style.whiteSpace='pre-line';
+  const other=1-cur;$('rNext').textContent=`Now ${P[other].name}'s turn`;$('rNext').onclick=()=>{cur=other;saveBest();renderPlayers();renderLB();renderShelf();$('ovl').classList.remove('show')};
   $('ovl').classList.add('show');$('rNext').focus();
 }
 $('rOk').onclick=()=>$('ovl').classList.remove('show');
@@ -406,19 +414,282 @@ GAMES.push({id:'harmony',em:'🎶',title:'Harmony Mode',desc:'Two-part singing! 
     playBuf(this.mel.buf,T-this.mel.off);if(h)playBuf(h.buf,T-h.off)}
 });
 
+// ================= MORE GAMES =================
+const SONGS2={
+  twinkle:{name:'Twinkle, Twinkle',lines:[[[0,'Twin-'],[0,'kle'],[7,'twin-'],[7,'kle'],[9,'lit-'],[9,'tle'],[7,'star,',2]],[[5,'How'],[5,'I'],[4,'won-'],[4,'der'],[2,'what'],[2,'you'],[0,'are.',2]]]},
+  mary:{name:'Mary Had a Little Lamb',lines:[[[4,'Ma-'],[2,'ry'],[0,'had'],[2,'a'],[4,'lit-'],[4,'tle'],[4,'lamb,',2]],[[2,'lit-'],[2,'tle'],[2,'lamb,',2],[4,'lit-'],[7,'tle'],[7,'lamb,',2]]]},
+  birthday:{name:'Happy Birthday',lines:[[[-5,'Hap-',.75],[-5,'py',.25],[-3,'birth-'],[-5,'day'],[0,'to'],[-1,'you,',2]],[[-5,'Hap-',.75],[-5,'py',.25],[-3,'birth-'],[-5,'day'],[2,'to'],[0,'you,',2]]]},
+  ode:{name:'Ode to Joy',lines:[[[4,'Joy-'],[4,'ful,'],[5,'joy-'],[7,'ful,'],[7,'we'],[5,'a-'],[4,'dore'],[2,'thee,']],[[0,'God'],[0,'of'],[2,'glo-'],[4,'ry,'],[4,'Lord',1.5],[2,'of',.5],[2,'love;',2]]]},
+  row:{name:'Row, Row, Row Your Boat',lines:[[[0,'Row,',1.5],[0,'row,',1.5],[0,'row',1],[2,'your',.5],[4,'boat',1.5]],[[4,'gent-',1],[2,'ly',.5],[4,'down',1],[5,'the',.5],[7,'stream.',3]],
+    [[12,'Mer-',.5],[12,'ri-',.5],[12,'ly,',.5],[7,'mer-',.5],[7,'ri-',.5],[7,'ly,',.5],[4,'mer-',.5],[4,'ri-',.5],[4,'ly,',.5],[0,'mer-',.5],[0,'ri-',.5],[0,'ly,',.5]],[[7,'Life',1],[5,'is',.5],[4,'but',1],[2,'a',.5],[0,'dream.',3]]]}};
+const clean=l=>l.replace(/[-(),.;!]/g,'');
+function lockOn(st,sm,tg,dt,tol=40,need=400){if(sm!=null&&Math.abs(centsTo(sm,tg))<=tol)st.lock=(st.lock||0)+dt;else st.lock=Math.max(0,(st.lock||0)-dt*.6);return st.lock>=need}
+function playRhythm(ms,beats,beat=.42){ensureCtx();let t=ctx.currentTime+.08;const t0=t;ms.forEach((m,i)=>{const d=beats[i]*beat;tone(m,t,d*.92);t+=d});busyUntil=performance.now()+(t-t0+.35)*1000}
+function overlay(icon,title,body){$('rI').textContent=icon;$('rT').textContent=title;$('rB').textContent=body;$('rB').style.whiteSpace='pre-line';$('rNext').classList.add('hide');$('ovl').classList.add('show');$('rOk').focus()}
+const randWalk=(n,lo,hi)=>{let d=lo+rnd(hi-lo+1);const a=[d];for(let i=1;i<n;i++){let nd;do{nd=d+[-2,-1,1,2][rnd(4)]}while(nd<lo||nd>hi);a.push(d=nd)}return a};
+
+// Target Practice & Big Jumps --------------------------------
+function makeTargets(o){return{id:o.id,em:o.em,title:o.title,desc:o.desc,cat:o.cat,fmt:v=>v+(v===1?' hit':' hits'),
+  html:()=>`<div class="big" id="sc">0</div><p class="muted" style="text-align:center" id="tm">${o.secs}.0 s left</p><div class="tgt"><div class="tgtN" id="tn">—</div><small id="tnm">&nbsp;</small></div>${meterHTML()}<div class="say" id="say">Tap Start</div>`,
+  async start(){if(!(await begin()))return;this.hits=0;this.left=o.secs*1000;this.k=0;this.prevTg=null;$('sc').textContent='0';$('again').classList.remove('hide');this.pick()},
+  pick(){let t;do{t=o.next.call(this)}while(o.noRepeat&&t===this.prevTg);this.prevTg=this.tg=t;this.lock=0;$('tn').textContent=semi2sol(t-DO())+(t-DO()>=12?' ↑':t-DO()<0?' ↓':'');$('tnm').textContent=mname(t);playSeq([t],.45,.5)},
+  again(){playSeq([this.tg],.45,.5)},
+  frame(dt,now){this.left-=dt;$('tm').textContent=Math.max(0,this.left/1000).toFixed(1)+' s left';
+    if(this.left<=0){finish(this.hits,`You hit ${this.hits} notes in ${o.secs} seconds.`,o.em);return}
+    if(now<busyUntil)return;const sm=pitch();setMeter(sm==null?null:centsTo(sm,this.tg));
+    if(lockOn(this,sm,this.tg,dt,40,300)){this.hits++;this.k++;$('sc').textContent=this.hits;say(o.hit,'var(--good)');this.pick()}
+    else if(sm==null)say('Sing '+$('tn').textContent,'')}}}
+GAMES.push(makeTargets({id:'target',em:'🎯',cat:'arcade',title:'Target Practice',secs:30,hit:'🎯 Hit!',noRepeat:true,
+  desc:'Notes pop up one after another. Hit (sing and hold) as many as you can in 30 seconds!',next(){return DO()+deg2semi(-3+rnd(11))}}));
+const JUMPS=[[0,12],[-5,7],[0,7],[-3,4],[2,9],[-5,5],[4,12]];
+GAMES.push(makeTargets({id:'jumps',em:'🦘',cat:'arcade',title:'Big Jumps',secs:45,hit:'🦘 Boing!',
+  desc:'Leap back and forth between far-apart notes, like low Sol to high Sol. The pair changes every 4 hits. 45 seconds.',next(){const p=JUMPS[Math.floor(this.k/4)%JUMPS.length];return DO()+p[this.k%2]}}));
+
+// Freeze Note -------------------------------------------------
+GAMES.push({id:'freeze',em:'🧊',cat:'ear',title:'Freeze Note',desc:'A melody plays and suddenly freezes. Sing the very last note you heard! 6 rounds.',fmt:v=>v+'/6',
+  html:()=>`<div class="big" id="sc">0</div><p class="muted" style="text-align:center" id="rd">Round 1 of 6</p>${meterHTML()}<div class="say" id="say">Tap Start</div><div class="row"><button id="nx" class="hide main">Next</button></div>`,
+  async start(){if(!(await begin()))return;this.r=0;this.tot=0;$('sc').textContent='0';$('nx').onclick=()=>this.next();$('again').classList.remove('hide');this.play()},
+  play(){const ds=randWalk(4+rnd(4),0,9);this.ms=ds.map(d=>DO()+deg2semi(d));this.ld=ds[ds.length-1];this.tg=this.ms[this.ms.length-1];this.ph='sing';this.t=0;this.lock=0;
+    $('rd').textContent=`Round ${this.r+1} of 6`;$('nx').classList.add('hide');setMeter(null);playSeq(this.ms,.32,.36);say('Listen…','')},
+  again(){if(this.ph==='sing')playSeq(this.ms,.32,.36)},
+  next(){this.r++;if(this.r>=6){finish(this.tot,`You caught ${this.tot} of 6 frozen notes.`,'🧊');return}this.play()},
+  frame(dt,now){if(this.ph!=='sing'||now<busyUntil)return;const sm=pitch();this.t+=dt;say(sm==null?'❄️ Sing the last note!':'Holding…','');
+    const done=ok=>{this.ph='done';if(ok){this.tot++;$('sc').textContent=this.tot}setMeter(sm==null?null:centsTo(sm,this.tg));
+      say(ok?'✓ Got it! It was '+solOfDeg(this.ld):'It was '+solOfDeg(this.ld),ok?'var(--good)':'var(--bad)');$('nx').classList.remove('hide');$('nx').textContent=this.r>=5?'See my score':'Next';$('nx').focus()};
+    if(lockOn(this,sm,this.tg,dt,45,500))done(true);else if(this.t>7000)done(false)}});
+
+// Backwards Echo ----------------------------------------------
+GAMES.push({id:'backecho',em:'🔄',cat:'ear',title:'Backwards Echo',desc:'Listen to a short tune, then sing it BACKWARDS — last note first. Each round adds a note.',fmt:v=>v+(v===1?' note':' notes'),
+  html:()=>`<div class="dots" id="dots"></div><div class="say" id="say">Tap Start</div><p class="muted" style="text-align:center" id="heard">&nbsp;</p>`,
+  async start(){this.len=2;this.best=0;if(!(await begin()))return;$('again').classList.remove('hide');this.round()},
+  round(){this.ds=randWalk(this.len,0,8);this.ms=this.ds.map(d=>DO()+deg2semi(d));this.tg=[...this.ms].reverse();this.td=[...this.ds].reverse();this.i=0;this.lock=0;this.t=0;this.draw();playSeq(this.ms);say('Listen… then sing it backwards','')},
+  again(){playSeq(this.ms);this.t=0},
+  draw(){$('dots').innerHTML=this.tg.map((m,i)=>`<span class="${i<this.i?'ok':i===this.i?'now':''}">${i<this.i?solOfDeg(this.td[i]):''}</span>`).join('')},
+  frame(dt,now){if(now<busyUntil)return;const sm=pitch(),t=this.tg[this.i];
+    $('heard').textContent=sm==null?' ':'Hearing: '+(semi2sol(Math.round(near(sm,t))-DO())||mname(sm));
+    if(lockOn(this,sm,t,dt,40,400)){this.i++;this.lock=0;this.t=0;this.draw();
+      if(this.i>=this.len){this.best=this.len;say(`🎉 Backwards ${this.len}!`,'var(--good)');this.len++;busyUntil=performance.now()+900;setTimeout(()=>{if(running)this.round()},900)}}
+    else{say(`Backwards note ${this.i+1} of ${this.len}`,'');this.t+=dt;if(this.t>6000)finish(this.best,this.best?`Longest tune you sang backwards: ${this.best} notes.`:'Tip: the first note you sing is the LAST one you heard.','🔄')}}});
+
+// Key Change --------------------------------------------------
+GAMES.push({id:'keyup',em:'🪜',cat:'arcade',title:'Key Change',desc:'Sing "Twinkle, twinkle, little star" note by note. Every time you finish, the key goes up a step — like karaoke key-up. How high can you climb?',fmt:v=>v+(v===1?' key':' keys'),
+  html:()=>`<div class="big" id="sc">0</div><p class="muted" style="text-align:center" id="kn">&nbsp;</p><div class="dots" id="dots"></div>${meterHTML()}<div class="say" id="say">Tap Start</div>`,
+  L:SONGS2.twinkle.lines[0],
+  async start(){if(!(await begin()))return;this.sh=0;this.score=0;$('sc').textContent='0';$('again').classList.remove('hide');this.line()},
+  line(){this.i=0;this.lock=0;this.t=0;this.ms=this.L.map(n=>DO()+this.sh+n[0]);$('kn').textContent=`Key: Do = ${mname(DO()+this.sh)}`;this.draw();playRhythm(this.ms,this.L.map(n=>n[2]||1),.42);say('Listen…','')},
+  again(){playRhythm(this.ms,this.L.map(n=>n[2]||1),.42);this.t=0},
+  draw(){$('dots').innerHTML=this.L.map((n,i)=>`<span class="${i<this.i?'ok':i===this.i?'now':''}" style="width:auto;padding:0 8px;border-radius:15px">${esc(clean(n[1]))}</span>`).join('')},
+  frame(dt,now){if(now<busyUntil)return;const sm=pitch(),tg=this.ms[this.i];setMeter(sm==null?null:centsTo(sm,tg));
+    if(lockOn(this,sm,tg,dt,45,300)){this.i++;this.lock=0;this.t=0;this.draw();
+      if(this.i>=this.ms.length){this.score++;this.sh++;$('sc').textContent=this.score;say('⬆ Key up!','var(--good)');busyUntil=performance.now()+800;setTimeout(()=>{if(running)this.line()},800)}}
+    else{say('Sing "'+clean(this.L[this.i][1])+'"','');this.t+=dt;if(this.t>7000)finish(this.score,`You climbed ${this.score} keys, up to Do = ${mname(DO()+this.sh)}.`,'🪜')}}});
+
+// Name That Tune ----------------------------------------------
+GAMES.push({id:'nametune',em:'🧠',cat:'ear',title:'Name That Tune',desc:'Hear the first line of a song and pick its name (+1). Then sing the next line, note by note, for a bonus point. 5 songs.',fmt:v=>v+'/10',
+  html:()=>`<div class="big" id="sc">0</div><p class="muted" style="text-align:center" id="rd">Song 1 of 5</p><div class="ans" id="ans" style="grid-template-columns:1fr 1fr">${Object.entries(SONGS2).map(([k,v])=>`<button data-k="${k}" disabled>${esc(v.name)}</button>`).join('')}</div><div class="dots" id="dots"></div><div class="say" id="say">Tap Start</div><div class="row"><button id="nx" class="hide main">Next song</button></div>`,
+  async start(){if(!(await begin()))return;this.order=Object.keys(SONGS2).sort(()=>Math.random()-.5);this.r=0;this.tot=0;$('sc').textContent='0';
+    [...$('ans').children].forEach(b=>b.onclick=()=>this.answer(b.dataset.k));$('nx').onclick=()=>this.next();$('again').classList.remove('hide');this.play()},
+  play(){this.k=this.order[this.r];this.ph='ask';this.i=0;this.lock=0;this.t=0;$('rd').textContent=`Song ${this.r+1} of 5`;$('dots').innerHTML='';$('nx').classList.add('hide');
+    [...$('ans').children].forEach(b=>{b.disabled=false;b.className=''});this.again();say('Which song is it?','')},
+  again(){const L=SONGS2[this.k].lines[this.ph==='sing'?1:0];playRhythm(L.map(n=>DO()+n[0]),L.map(n=>n[2]||1),.42)},
+  answer(k){if(this.ph!=='ask')return;const ok=k===this.k;if(ok){this.tot++;$('sc').textContent=this.tot}
+    [...$('ans').children].forEach(b=>{b.disabled=true;if(b.dataset.k===this.k)b.className='ok';else if(b.dataset.k===k)b.className='bad'});
+    this.ph='sing';this.L=SONGS2[this.k].lines[1];this.ms=this.L.map(n=>DO()+n[0]);this.draw();say((ok?'✓ Yes! ':'It was '+SONGS2[this.k].name+'. ')+'Now sing the next line:',ok?'var(--good)':'var(--warn)')},
+  draw(){$('dots').innerHTML=this.L.map((n,i)=>`<span class="${i<this.i?'ok':i===this.i?'now':''}" style="width:auto;padding:0 8px;border-radius:15px">${esc(clean(n[1]))}</span>`).join('')},
+  next(){this.r++;if(this.r>=5){finish(this.tot,`You scored ${this.tot} of 10.`,'🧠');return}this.play()},
+  frame(dt,now){if(this.ph!=='sing'||now<busyUntil)return;const sm=pitch(),tg=this.ms[this.i];
+    const stop=ok=>{this.ph='done';if(ok){this.tot++;$('sc').textContent=this.tot}say(ok?'🎤 Bonus point!':'No bonus this time',ok?'var(--good)':'var(--mute)');$('nx').classList.remove('hide');$('nx').textContent=this.r>=4?'See my score':'Next song';$('nx').focus()};
+    if(lockOn(this,sm,tg,dt,50,250)){this.i++;this.lock=0;this.t=0;this.draw();if(this.i>=this.ms.length)stop(true)}else{this.t+=dt;if(this.t>6000)stop(false)}}});
+
+// Loud and Soft -----------------------------------------------
+GAMES.push({id:'loudsoft',em:'🔊',cat:'voice',title:'Loud and Soft',desc:'Sing any comfortable note and follow the line with your VOLUME — get louder when it rises, softer when it falls. 20 seconds.',fmt:v=>Math.round(v)+'%',
+  html:()=>`<div class="big" id="sc">0%</div><div class="fig"><canvas id="cv"></canvas></div><div class="say" id="say">Tap Start</div><p class="muted">Tip: if you can’t reach the top, raise the microphone sensitivity on the main page.</p>`,
+  path:t=>.5+.28*Math.sin(2*Math.PI*t/7-1.2)+.12*Math.sin(2*Math.PI*t/3.1),
+  async start(){if(!(await begin()))return;this.t0=ctx.currentTime+2;this.dur=20;this.trail=[];this.ok=0;this.fr=0;for(let k=2;k>=1;k--)click(this.t0-k,k===2)},
+  frame(){const st=ctx.currentTime-this.t0;
+    if(st>this.dur){finish(this.fr?100*this.ok/this.fr:0,'That’s how much of the time your volume followed the line.','🔊');return}
+    const sm=pitch();let r=0;for(let k=0;k<buf.length;k++)r+=buf[k]*buf[k];r=Math.sqrt(r/buf.length);
+    const v=sm==null?0:Math.max(0,Math.min(1,(20*Math.log10(r+1e-9)+42)/32)),tg=this.path(Math.max(0,st));
+    if(st>=0){this.fr++;const ok=sm!=null&&Math.abs(v-tg)<=.15;if(ok)this.ok++;if(sm!=null)this.trail.push([st,v,ok]);$('sc').textContent=Math.round(100*this.ok/this.fr)+'%';
+      say(sm==null?'Sing!':ok?'✓ Just right':v<tg?'🔊 Louder':'🤫 Softer',ok?'var(--good)':'')}else say('Get ready… '+Math.ceil(-st),'');
+    const [g,W,H]=fitCanvas($('cv')),y=v=>H-12-v*(H-24),pps=W/5,x=t=>W*.25+(t-st)*pps;g.clearRect(0,0,W,H);
+    g.font='12px system-ui';g.fillStyle=ink();g.globalAlpha=.5;g.fillText('LOUD',6,16);g.fillText('soft',6,H-8);g.globalAlpha=1;
+    g.fillStyle='rgba(143,123,232,.3)';g.beginPath();let f=true;for(let px=0;px<=W;px+=4){const t=st+(px-W*.25)/pps;if(t<0||t>this.dur)continue;const yy=y(this.path(t)+.15);if(f){g.moveTo(px,yy);f=false}else g.lineTo(px,yy)}
+    for(let px=W;px>=0;px-=4){const t=st+(px-W*.25)/pps;if(t<0||t>this.dur)continue;g.lineTo(px,y(this.path(t)-.15))}g.fill();
+    for(const [t,v,ok] of this.trail){if(t<st-1.3)continue;g.fillStyle=ok?'#1e9e63':'#d9483b';g.beginPath();g.arc(x(t),y(v),3.5,0,7);g.fill()}
+    g.fillStyle='#e8a317';g.fillRect(W*.25-1,0,2,H)}});
+
+// Sight-Singing -----------------------------------------------
+GAMES.push({id:'sight',em:'🎼',cat:'ear',title:'Sight-Singing',desc:'Read the notes on the staff and sing them without hearing them first. The note below the staff is Do (C). 5 rounds of 4 notes.',fmt:v=>v+'/20',
+  html:()=>`<div class="big" id="sc">0</div><p class="muted" style="text-align:center" id="rd">Round 1 of 5</p><div id="staff" style="margin-top:6px"></div>${meterHTML()}<div class="say" id="say">Tap Start</div><div class="row"><button id="hearDo">▶ Hear Do</button></div>`,
+  init(){$('hearDo').onclick=()=>{ensureCtx();playSeq([DO()],.8,.9)};this.ds=[0,2,4,7];this.i=-1;this.res=[];this.staff()},
+  staff(){const W=320,H=150,top=40,sp=12,bottom=top+4*sp,yOf=d=>bottom+sp-d*sp/2,xs=i=>110+i*55;
+    let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:420px;display:block;margin:0 auto" role="img" aria-label="Music staff">`;
+    for(let l=0;l<5;l++)s+=`<line x1="10" x2="${W-10}" y1="${top+l*sp}" y2="${top+l*sp}" stroke="currentColor" stroke-opacity=".6"/>`;
+    s+=`<text x="16" y="${bottom+6}" font-size="62" fill="currentColor" font-family="serif">𝄞</text>`;
+    this.ds.forEach((d,i)=>{const x=xs(i),y=yOf(d),c=this.res[i]===true?'#1e9e63':this.res[i]===false?'#d9483b':i===this.i?'#5b3fd6':'currentColor';
+      if(d===0)s+=`<line x1="${x-14}" x2="${x+14}" y1="${y}" y2="${y}" stroke="currentColor"/>`;
+      s+=`<ellipse cx="${x}" cy="${y}" rx="8" ry="6" transform="rotate(-20 ${x} ${y})" fill="${c}"/><line x1="${x+7}" x2="${x+7}" y1="${y}" y2="${y-34}" stroke="${c}" stroke-width="2"/>`;
+      if(this.res[i]!=null)s+=`<text x="${x}" y="${H-6}" font-size="13" text-anchor="middle" fill="currentColor">${solOfDeg(d)}</text>`});
+    $('staff').innerHTML=s+'</svg>'},
+  async start(){if(!(await begin()))return;this.r=0;this.tot=0;$('sc').textContent='0';this.round()},
+  round(){this.ds=randWalk(4,0,7);this.i=0;this.res=[];this.lock=0;this.t=0;$('rd').textContent=`Round ${this.r+1} of 5`;this.staff();playSeq([DO()],.8,.9);say('Here’s Do. Now read and sing!','')},
+  frame(dt,now){if(this.i<0||this.i>=4||now<busyUntil)return;const tg=DO()+deg2semi(this.ds[this.i]),sm=pitch();setMeter(sm==null?null:centsTo(sm,tg));this.t+=dt;
+    const step=ok=>{this.res[this.i]=ok;if(ok){this.tot++;$('sc').textContent=this.tot}this.i++;this.lock=0;this.t=0;this.staff();
+      if(this.i>=4){this.r++;if(this.r>=5){finish(this.tot,`You sang ${this.tot} of 20 notes by sight.`,'🎼');return}say('Next round…','');busyUntil=performance.now()+1200;setTimeout(()=>{if(running)this.round()},1200)}};
+    if(lockOn(this,sm,tg,dt,45,400)){say('✓','var(--good)');step(true)}else{if(this.t>8000){say('Skipped — it was '+solOfDeg(this.ds[this.i]),'var(--bad)');step(false)}else say(`Sing note ${this.i+1}`,'')}}});
+
+// Tug of War --------------------------------------------------
+GAMES.push({id:'tug',em:'🪢',cat:'duet',title:'Tug of War',desc:'Two players take turns. When it’s your turn, sing the note shown (in your own range). Each hit pulls the rope your way. First to pull it 4 steps wins!',fmt:v=>v+(v===1?' win':' wins'),
+  html:()=>`<div style="display:flex;justify-content:space-between;font-weight:800;margin-top:6px"><span id="tn0"></span><span id="tn1"></span></div>
+    <div style="position:relative;height:44px;margin:8px 0;border-radius:22px;background:var(--soft)"><div style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:var(--mute)"></div><div style="position:absolute;left:0;right:0;top:20px;height:4px;background:#b08a5a"></div><div id="knot" style="position:absolute;top:8px;width:28px;height:28px;margin-left:-14px;border-radius:50%;background:#d9483b;left:50%;transition:left .3s"></div></div>
+    <div class="tgt"><small id="who">&nbsp;</small><div class="tgtN" id="tn">—</div></div>${meterHTML()}<div class="say" id="say">Tap Start</div>`,
+  init(){$('tn0').textContent='← '+P[0].name;$('tn1').textContent=P[1].name+' →'},
+  async start(){if(!(await begin()))return;this.pos=0;this.turn=0;this.n=0;$('again').classList.remove('hide');this.ask()},
+  ask(){this.d=rnd(8);this.tg=P[this.turn].key+deg2semi(this.d);this.lock=0;this.t=0;$('who').textContent=P[this.turn].name+'’s turn — sing:';$('tn').textContent=solOfDeg(this.d);playSeq([this.tg],.5,.55)},
+  again(){playSeq([this.tg],.5,.55)},
+  frame(dt,now){if(now<busyUntil)return;const sm=pitch();setMeter(sm==null?null:centsTo(sm,this.tg));this.t+=dt;
+    const after=ok=>{if(ok){this.pos+=this.turn?1:-1;say('💪 '+P[this.turn].name+' pulls!','var(--good)')}else say('Missed!','var(--bad)');
+      $('knot').style.left=(50+this.pos*11)+'%';this.n++;
+      if(Math.abs(this.pos)>=4||this.n>=24){const w=this.pos<0?0:this.pos>0?1:-1;end();
+        if(w>=0){const b=BEST.tug||(BEST.tug=[0,0]);b[w]=(b[w]||0)+1;saveBest();renderLB();awardCheck('tug',1,w)}
+        overlay('🪢',w<0?'It’s a draw!':P[w].name+' wins!',"You're both wonderful singers!");return}
+      this.turn=1-this.turn;busyUntil=performance.now()+700;setTimeout(()=>{if(running)this.ask()},700)};
+    if(lockOn(this,sm,this.tg,dt,45,400))after(true);else if(this.t>5000)after(false)}});
+
+// Chord Stack -------------------------------------------------
+GAMES.push({id:'chord',em:'🎹',cat:'duet',title:'Chord Stack',desc:'Build a 3-part chord out of your own voices! Record Do, then Mi, then Sol (switch singers between layers if you like). Then hear them all together.',fmt:v=>Math.round(v)+'%',
+  html:()=>`<div id="layers" class="lb" style="grid-template-columns:1fr auto"></div><div class="tgt"><div class="tgtN" id="tn">Do</div></div>${meterHTML()}<div class="say" id="say">Tap Start to record the first layer</div>
+    <div class="row"><button id="cPlay" disabled>▶ Play our chord</button><button id="cReset">Start over</button></div>`,
+  IV:[[0,'Do'],[4,'Mi'],[7,'Sol']],
+  init(){this.L=[];this.root=null;$('cPlay').onclick=()=>this.play();$('cReset').onclick=()=>{if(running)end();this.L=[];this.root=null;this.show()};this.show()},
+  show(){$('layers').innerHTML=this.IV.map(([o,n],i)=>`<span>${n}${this.L[i]?' — '+esc(P[this.L[i].who].name):''}</span><b>${this.L[i]?Math.round(this.L[i].acc)+'%':'—'}</b>`).join('');
+    const k=this.L.length;$('tn').textContent=k<3?this.IV[k][1]:'🎹';$('go').textContent=running?'Stop':k<3?'Record '+this.IV[k][1]:'Start';$('cPlay').disabled=k<1},
+  async start(){if(this.L.length>=3){this.L=[];this.root=null}if(this.root==null)this.root=DO();const k=this.L.length;this.tg=this.root+this.IV[k][0];
+    if(!(await begin(this.L.length>0)))return;this.show();this.ok=0;this.fr=0;
+    playSeq([this.tg],1,1.1);const t=ctx.currentTime+1.3;for(let c=3;c>=1;c--)click(t+(3-c)*.5,c===3);this.t0=t+1.5;this.dur=4;
+    if(this.L.length)this.L.forEach(l=>playBuf(l.buf,this.t0-l.off));startRec()},
+  frame(dt){const st=ctx.currentTime-this.t0;if(st<0){say('Get ready… '+Math.ceil(-st*2),'');return}
+    if(st>this.dur){const off=this.t0-REC.start,b=recBuffer(),acc=this.fr?100*this.ok/this.fr:0;stopRec();this.L.push({buf:b,off,who:cur,acc});end();this.show();
+      if(this.L.length>=3){const avg=this.L.reduce((a,l)=>a+l.acc,0)/3;finish(avg,'Your chord is playing! That’s how on-pitch the three layers were.','🎹');this.play();this.show()}
+      else say(`${this.IV[this.L.length-1][1]} recorded! Next: ${this.IV[this.L.length][1]}`,'var(--good)');return}
+    const sm=pitch();this.fr++;const c=sm==null?null:centsTo(sm,this.tg);setMeter(c);if(c!=null&&Math.abs(c)<=35)this.ok++;say(c==null?'Sing '+this.IV[this.L.length][1]+'!':Math.abs(c)<=35?'✓ Hold it…':c<0?'⬆ Higher':'⬇ Lower',c!=null&&Math.abs(c)<=35?'var(--good)':'')},
+  play(){if(!this.L.length)return;stopAll();ensureCtx();const T=ctx.currentTime+.15+Math.max(...this.L.map(l=>l.off));this.L.forEach(l=>playBuf(l.buf,T-l.off))},
+  stop(){end();this.show()}});
+
+// Row Your Boat — a round ----------------------------------------
+GAMES.push({id:'round',em:'🚣',cat:'duet',title:'Sing a Round',desc:'"Row, Row, Row Your Boat" as a round! Singer 1 records the song. Then Singer 2 sings it starting one line later, over the recording. Then hear your round. Headphones recommended.',fmt:v=>Math.round(v)+'%',
+  html:()=>`<div class="row" style="margin-top:4px"><select id="rBeat" aria-label="Speed"><option value=".55">Slow</option><option value=".45" selected>Medium</option></select></div><p class="muted" id="rWho" style="margin-top:10px"></p><div class="fig"><canvas id="cv"></canvas></div><div class="say" id="say">Tap Start</div>
+    <div class="row"><button id="rPlay" disabled>▶ Hear our round</button><button id="rStop">■</button></div>`,
+  init(){this.a=null;$('rBeat').onchange=()=>{this.a=null;this.who()};$('rPlay').onclick=()=>this.play();$('rStop').onclick=stopAll;this.who();setTimeout(()=>{this.prep();this.draw(-1.5)},40)},
+  who(){$('rWho').textContent=this.a?`Step 2: ${P[cur].name}, come in one line later (teal bars) while ${P[this.a.who].name} sings.${cur===this.a.who?' (Tip: switch singer above.)':''}`:`Step 1: ${P[cur].name} records the song (purple bars).`;
+    $('go').textContent=running?'Stop':this.a?'Sing part 2':'Record part 1';$('rPlay').disabled=!(this.a&&this.a.b)},
+  prep(){const b=+$('rBeat').value,doA=this.a?P[this.a.who].key:DO();let t=0;this.A=[];SONGS2.row.lines.forEach(L=>L.forEach(([o,l,bt=1])=>{this.A.push({s:t,e:t+bt*b,m:doA+o,l});t+=bt*b}));
+    this.lineDur=SONGS2.row.lines[0].reduce((a,n)=>a+(n[2]||1),0)*b;this.B=this.A.map(n=>({s:n.s+this.lineDur,e:n.e+this.lineDur,m:n.m-doA+DO(),l:n.l}));this.trail=[]},
+  async start(){const two=!!this.a;this.two=two;this.prep();if(!(await begin(two)))return;this.ok=0;this.fr=0;const b=+$('rBeat').value;this.t0=ctx.currentTime+3*b*2+.2;
+    for(let k=3;k>=1;k--)click(this.t0-k*b*2,k===3);startRec();
+    if(two){playBuf(this.a.buf,this.t0-this.a.off)}else this.A.forEach(n=>srcs.push(...tone(n.m,this.t0+n.s,(n.e-n.s)*.92,.22)));
+    this.T=two?this.B:this.A;this.dur=this.T[this.T.length-1].e;this.who()},
+  stop(){end();this.who()},
+  frame(){const st=ctx.currentTime-this.t0;
+    if(st>this.dur+.3){const off=this.t0-REC.start,bf=recBuffer();stopRec();
+      if(!this.two){this.a={buf:bf,off,who:cur};end();this.who();say('Part 1 recorded! Switch singer for part 2.','var(--good)');this.prep();this.draw(-1.5);return}
+      this.a.b={buf:bf,off,who:cur};finish(this.fr?100*this.ok/this.fr:0,'Tap "Hear our round" to listen!','🚣');this.who();return}
+    const n=this.T.find(q=>st>=q.s&&st<q.e),sm=pitch();
+    if(st<0)say('Get ready…','');else if(n){if(st-n.s>.06)this.fr++;if(sm!=null){const m=near(sm,n.m),ok=Math.abs(m-n.m)<=.4;if(ok&&st-n.s>.06)this.ok++;this.trail.push([st,m,ok]);say(ok?'✓':m<n.m?'⬆ Higher':'⬇ Lower',ok?'var(--good)':'')}else say('Sing "'+clean(n.l)+'"','')}
+    else if(this.two)say('Wait for your turn… (one line)','');
+    this.draw(st)},
+  draw(st){const cv=$('cv');if(!cv||!this.A)return;const [g,W,H]=fitCanvas(cv),all=[...this.A,...this.B].map(n=>n.m),lo=Math.min(...all)-2,hi=Math.max(...all)+2,y=m=>H-12-(m-lo)/(hi-lo)*(H-34),pps=W/5,x=t=>W*.25+(t-st)*pps;g.clearRect(0,0,W,H);
+    const lay=(arr,col,al,lab)=>{for(const n of arr){const a=x(n.s),b=x(n.e)-2;if(b<0||a>W)continue;g.globalAlpha=al;g.fillStyle=col;g.fillRect(a,y(n.m)-6,Math.max(3,b-a),12);if(lab){g.globalAlpha=1;g.fillStyle=ink();g.font='12px system-ui';g.fillText(clean(n.l),a+1,y(n.m)-10)}}g.globalAlpha=1};
+    const two=this.a&&(running?this.two:true);lay(this.A,'#8f7be8',two?.35:1,!two);if(two)lay(this.B,'#3fb5bf',1,true);
+    for(const [t,m,ok] of this.trail){if(t<st-1.4||t>st)continue;g.fillStyle=ok?'#1e9e63':'#d9483b';g.beginPath();g.arc(x(t),Math.max(4,Math.min(H-4,y(m))),3,0,7);g.fill()}
+    g.fillStyle='#e8a317';g.fillRect(W*.25-1,0,2,H)},
+  play(){if(!this.a||!this.a.b)return;stopAll();ensureCtx();const T=ctx.currentTime+.15+Math.max(this.a.off,this.a.b.off);playBuf(this.a.buf,T-this.a.off);playBuf(this.a.b.buf,T-this.a.b.off)}});
+
+// Range Finder -------------------------------------------------
+const KEYS=[45,48,50,52,53,55,57,60,62,64,65,67];
+GAMES.push({id:'range',em:'📏',cat:'practice',title:'Range Finder',desc:'Sing your lowest comfortable note and hold it, then your highest. The app measures your range and picks the best "Do" for you.',fmt:v=>v+' half steps',
+  html:()=>`<div class="big" id="sc">—</div><p class="muted" style="text-align:center" id="rr">&nbsp;</p><div class="say" id="say">Tap Start</div><p class="muted" style="text-align:center" id="heard">&nbsp;</p><div class="row"><button id="useDo" class="hide main"></button></div>`,
+  async start(){if(!(await begin()))return;this.ph='low';this.fr=[];this.t=0;$('useDo').classList.add('hide');$('sc').textContent='—';$('rr').textContent=' ';say('⬇ Sing your LOWEST comfortable note and hold it','')},
+  frame(dt){const sm=pitch();$('heard').textContent=sm==null?' ':'Hearing: '+mname(sm);
+    if(sm==null){this.fr=[];return}this.fr.push(sm);if(this.fr.length>50)this.fr.shift();
+    if(this.fr.length>=50&&Math.max(...this.fr)-Math.min(...this.fr)<.6){const m=Math.round(this.fr.reduce((a,b)=>a+b,0)/this.fr.length);this.fr=[];
+      if(this.ph==='low'){this.lo=m;this.ph='high';$('rr').textContent='Lowest: '+mname(m);say('⬆ Now your HIGHEST comfortable note — hold it','');busyUntil=performance.now()+600}
+      else{this.hi=m;if(this.hi<=this.lo){say('That wasn’t higher — try again ⬆','var(--warn)');return}
+        const span=this.hi-this.lo,mid=(this.lo+this.hi)/2,best=KEYS.reduce((a,k)=>Math.abs(k+1-mid)<Math.abs(a+1-mid)?k:a,KEYS[0]);
+        $('sc').textContent=span;$('rr').textContent=`${mname(this.lo)} to ${mname(this.hi)} · best Do = ${mname(best)}`;
+        const u=$('useDo');u.textContent=`Use Do = ${mname(best)} for ${P[cur].name}`;u.classList.remove('hide');u.onclick=()=>{P[cur].key=best;try{const g=JSON.parse(localStorage.getItem('drmGame')||'null');if(g&&g.P&&g.P[cur]){g.P[cur].key=best;localStorage.setItem('drmGame',JSON.stringify(g))}}catch(e){}renderPlayers();u.textContent='✓ Saved — every game now uses it'};
+        finish(span,`Your range: ${mname(this.lo)} to ${mname(this.hi)} (${(span/12).toFixed(1)} octaves). Suggested Do: ${mname(best)}.`,'📏')}}}});
+
+// Warm-Up -----------------------------------------------------
+GAMES.push({id:'warmup',em:'🔥',cat:'practice',title:'Warm-Up',desc:'A quick guided warm-up before you play: a gentle hum, a siren slide, a long Do, and a scale up and back down.',fmt:v=>Math.round(v)+'%',
+  html:()=>`<div class="lb" id="steps" style="grid-template-columns:1fr auto"></div><div class="tgt"><div class="tgtN" id="tn" style="font-size:40px">—</div><small id="tnm">&nbsp;</small></div>${meterHTML()}<div class="say" id="say">Tap Start</div>`,
+  ST:['Gentle hum (any note)','Siren slide','Hold Do for 5 seconds','Scale up and down'],
+  init(){this.done=[];this.k=-1;this.show()},
+  show(){$('steps').innerHTML=this.ST.map((n,i)=>`<span>${i===this.k?'▶ ':''}${n}</span><b>${this.done[i]===true?'✓':this.done[i]===false?'–':''}</b>`).join('')},
+  async start(){if(!(await begin()))return;this.done=[];this.go(0)},
+  go(k){this.k=k;this.t=0;this.v=0;this.lock=0;this.i=0;this.show();
+    if(k===0){$('tn').textContent='Hmm…';$('tnm').textContent='Hum or sing softly, any comfortable note';say('Hum for 4 seconds','')}
+    if(k===1){$('tn').textContent='Wooo';$('tnm').textContent='Follow the moving note up and down';this.ok=0;this.fr=0}
+    if(k===2){playSeq([DO()],1.2,1.3);$('tn').textContent='Do';$('tnm').textContent=mname(DO())}
+    if(k===3){this.miss=0;this.sc=[0,1,2,3,4,5,6,7,6,5,4,3,2,1,0].map(d=>DO()+deg2semi(d));this.sd=[0,1,2,3,4,5,6,7,6,5,4,3,2,1,0];playSeq([DO()],.6,.7)}
+    if(k>=4){const sc=100*this.done.filter(x=>x).length/4;finish(sc,'Your voice is warmed up and ready to play!','🔥')}},
+  next(ok){this.done[this.k]=ok;busyUntil=performance.now()+600;this.go(this.k+1)},
+  frame(dt,now){if(now<busyUntil)return;const sm=pitch();this.t+=dt;
+    if(this.k===0){setMeter(null);if(sm!=null)this.v+=dt;say(sm!=null?'✓ Nice and easy…':'Hum for 4 seconds','');if(this.v>=4000)this.next(true);else if(this.t>15000)this.next(false)}
+    else if(this.k===1){const tg=DO()+3.5+4.5*Math.sin(2*Math.PI*this.t/6000-Math.PI/2);$('tnm').textContent=mname(tg);this.fr++;const c=sm==null?null:centsTo(sm,tg);setMeter(c);
+      if(c!=null&&Math.abs(c)<=100)this.ok++;say(c==null?'Slide with the note!':Math.abs(c)<=100?'✓ Wooo':c<0?'⬆ Higher':'⬇ Lower',c!=null&&Math.abs(c)<=100?'var(--good)':'');
+      if(this.t>=12000)this.next(this.ok/this.fr>=.35)}
+    else if(this.k===2){const c=sm==null?null:centsTo(sm,DO());setMeter(c);if(c!=null&&Math.abs(c)<=50)this.v+=dt;$('tnm').textContent=(this.v/1000).toFixed(1)+' of 5 s';say(c!=null&&Math.abs(c)<=50?'✓ Hold it…':'Sing Do','');if(this.v>=5000)this.next(true);else if(this.t>20000)this.next(false)}
+    else if(this.k===3){const tg=this.sc[this.i];$('tn').textContent=solOfDeg(this.sd[this.i]);$('tnm').textContent=`${this.i+1} of ${this.sc.length}`;setMeter(sm==null?null:centsTo(sm,tg));
+      if(lockOn(this,sm,tg,dt,45,300)){this.i++;this.lock=0;this.t=0;if(this.i>=this.sc.length)this.next(true)}else if(this.t>6000){this.i++;this.t=0;this.miss=(this.miss||0)+1;if(this.i>=this.sc.length)this.next(this.miss<4)}}}});
+
+// ---- categories, daily challenge, badges ----
+const CATS=[['practice','Warm up & practice'],['ear','Ear training'],['voice','Voice control'],['arcade','Arcade'],['duet','Two players & duets']];
+const CATOF={echo:'ear',mystery:'ear',interval:'ear',siren:'voice',hold:'voice',snake:'arcade',sky:'arcade',harmony:'duet'};
+GAMES.forEach(g=>{if(!g.cat)g.cat=CATOF[g.id]||'arcade'});
+const DAILY=[['hold',8,'Hold Do for 8 seconds'],['snake',10,'Feed the Pitch Snake 10 notes'],['sky',5,'Fly Sky Singer through 5 gaps'],['echo',5,'Echo a 5-note tune'],['mystery',350,'Score 350 in Mystery Note'],
+  ['interval',10,'Score 10 in Name That Interval'],['siren',60,'Ride Siren Slide at 60% or better'],['target',10,'Hit 10 targets in Target Practice'],['freeze',4,'Catch 4 frozen notes'],['jumps',8,'Land 8 Big Jumps'],
+  ['keyup',3,'Climb 3 keys in Key Change'],['nametune',6,'Score 6 in Name That Tune'],['loudsoft',50,'Follow Loud and Soft at 50%'],['sight',12,'Sight-sing 12 notes'],['backecho',4,'Sing a 4-note tune backwards']];
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const yesterday=()=>{const d=new Date();d.setDate(d.getDate()-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const dayNum=()=>{const d=new Date();return Math.floor(new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()/864e5)};
+const todays=()=>DAILY[(dayNum()*7)%DAILY.length];
+let DS={streak:[0,0],last:[null,null]};try{DS=Object.assign(DS,JSON.parse(localStorage.getItem('drmDaily')||'{}'))}catch(e){}
+const saveDS=()=>{try{localStorage.setItem('drmDaily',JSON.stringify(DS))}catch(e){}};
+const BADGES=[['hold',10,'🫁','Lungs of Steel','Hold Do for 10 seconds'],['snake',25,'🐍','Snake Charmer','Snake eats 25 notes'],['sky',10,'🐤','High Flyer','Fly through 10 gaps'],
+  ['echo',6,'🦜','Parrot','Echo a 6-note tune'],['backecho',5,'🔄','Backwards Brain','Sing 5 notes backwards'],['mystery',450,'🕵️','Detective','Score 450 in Mystery Note'],['interval',16,'👂','Golden Ears','Perfect 16 in Name That Interval'],
+  ['siren',80,'🎢','Coaster Pro','80% on Siren Slide'],['target',15,'🎯','Sharpshooter','15 hits in Target Practice'],['jumps',15,'🦘','Kangaroo','15 Big Jumps'],['freeze',6,'🧊','Ice Cold','6 of 6 in Freeze Note'],
+  ['keyup',5,'🪜','Key Climber','Climb 5 keys'],['nametune',10,'🧠','Music Brain','10 of 10 in Name That Tune'],['sight',16,'🎼','Sight Reader','16 in Sight-Singing'],['loudsoft',70,'🔊','Volume Master','70% in Loud and Soft'],
+  ['harmony',70,'🎶','Harmonizer','70% harmony'],['round',70,'🚣','Round Robin','70% in Sing a Round'],['chord',70,'🎹','Chord Builder','70% chord'],['range',19,'📏','Wide Range','Range of 19+ half steps'],
+  ['warmup',100,'🔥','Warmed Up','Finish a whole warm-up'],['tug',1,'🪢','Strong Pull','Win a Tug of War'],['streak',3,'📅','3-Day Streak','Daily challenge 3 days in a row'],['streak',7,'🏆','7-Day Streak','Daily challenge 7 days in a row']];
+let BG=[[],[]];try{const b=JSON.parse(localStorage.getItem('drmBadges')||'null');if(b)BG=b}catch(e){}
+function awardCheck(id,score,who=cur){const got=[];for(const [g,min,e,n] of BADGES){const key=g+min;if(g===id&&score>=min&&!BG[who].includes(key)){BG[who].push(key);got.push(e+' '+n)}}
+  if(got.length){try{localStorage.setItem('drmBadges',JSON.stringify(BG))}catch(e){}renderShelf()}return got}
+function dailyCheck(id,score){const [g,goal]=todays(),t=today();if(id!==g||score<goal||DS.last[cur]===t)return '';
+  DS.streak[cur]=DS.last[cur]===yesterday()?(DS.streak[cur]||0)+1:1;DS.last[cur]=t;saveDS();renderDaily();
+  return `\n📅 Daily challenge complete! Streak: ${DS.streak[cur]} day${DS.streak[cur]===1?'':'s'}.`+awardCheck('streak',DS.streak[cur]).map(b=>'\n🏅 New badge: '+b).join('')}
+function renderDaily(){const [g,goal,txt]=todays(),gm=GAMES.find(x=>x.id===g),t=today();
+  $('daily').innerHTML=`<div class="muted">📅 Today’s challenge</div><div style="font-size:19px;font-weight:800;margin:2px 0 6px">${esc(txt)}</div>`+
+    [0,1].map(i=>`<div style="display:flex;justify-content:space-between;font-size:14px"><span>${esc(P[i].name)}</span><b>${DS.last[i]===t?'✓ done':'not yet'}${DS.streak[i]&&(DS.last[i]===t||DS.last[i]===yesterday())?' · 🔥 '+DS.streak[i]:''}</b></div>`).join('')+
+    `<div class="row"><button class="main" id="dGo">Play ${esc(gm?gm.title:'')}</button></div>`;
+  $('dGo').onclick=()=>{pick(GAMES.indexOf(gm));$('stage').scrollIntoView({behavior:'smooth',block:'start'})}}
+function renderShelf(){$('shelf').innerHTML=`<div class="muted">🏅 ${esc(P[cur].name)}’s badges · ${BG[cur].length} of ${BADGES.length}</div><div class="badges">`+
+  BADGES.map(([g,min,e,n,d])=>{const on=BG[cur].includes(g+min);return `<div class="bdg ${on?'on':''}" title="${esc(d)}"><em>${e}</em><b>${esc(n)}</b><small>${esc(d)}</small></div>`}).join('')+'</div>'}
+
 // ---- menu / stage ----
-$('menu').innerHTML=GAMES.map((g,i)=>`<button class="gm" data-i="${i}"><em>${g.em}</em><b>${esc(g.title)}</b><span>${esc(g.desc.split(/[.!?]/)[0])}</span></button>`).join('');
+$('menu').innerHTML=CATS.map(([c,label])=>`<h3 class="mcat">${label}</h3>`+GAMES.map((g,i)=>g.cat!==c?'':`<button class="gm" data-i="${i}"><em>${g.em}</em><b>${esc(g.title)}</b><span>${esc(g.desc.split(/[.!?]/)[0])}</span></button>`).join('')).join('');
 function pick(i){
   if(running){G.stop?G.stop():end()}
-  G=GAMES[i];[...$('menu').children].forEach((b,k)=>b.classList.toggle('on',k===i));
+  G=GAMES[i];document.querySelectorAll('.gm').forEach(b=>b.classList.toggle('on',+b.dataset.i===i));
   $('gTitle').textContent=G.em+' '+G.title;$('gDesc').textContent=G.desc;$('area').innerHTML=G.html();$('go').textContent='Start';$('again').classList.add('hide');
-  renderLB();if(G.init)G.init();try{localStorage.setItem('drmGamesPick',i)}catch(e){}
+  renderLB();if(G.init)G.init();try{localStorage.setItem('drmGamesPick',G.id)}catch(e){}
 }
-[...$('menu').children].forEach(b=>b.onclick=()=>{pick(+b.dataset.i);$('stage').scrollIntoView({behavior:'smooth',block:'start'})});
+document.querySelectorAll('.gm').forEach(b=>b.onclick=()=>{pick(+b.dataset.i);$('stage').scrollIntoView({behavior:'smooth',block:'start'})});
 $('go').onclick=()=>{if(running){G.stop?G.stop():end();say('Stopped. Tap Start to play again.','');return}stopAll();G.start()};
 $('again').onclick=()=>G.again&&G.again();
 for(const i of [0,1])$('pc'+i).addEventListener('click',()=>{if(G&&G.whoText){G.whoText();G.preview&&G.preview()}});
-renderPlayers();let pi=0;try{pi=+(localStorage.getItem('drmGamesPick')||0)||0}catch(e){}pick(Math.min(pi,GAMES.length-1));
+renderPlayers();let pi=0;try{const v=localStorage.getItem('drmGamesPick');pi=Math.max(0,GAMES.findIndex(g=>g.id===v))}catch(e){}pick(pi);renderDaily();renderShelf();
 }
 </script>
 </body>

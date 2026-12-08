@@ -187,6 +187,7 @@ label{font-size:13px;color:var(--mute);display:block}
   </div>
   <label class="chk"><input type="checkbox" id="anyOct" checked> Any octave counts (lets men and women sing the same exercise)</label>
   <label class="chk"><input type="checkbox" id="autoPlay" checked> Play each new note before I sing it</label>
+  <label class="chk"><input type="checkbox" id="blind"> Blind sing-along: the note bars disappear partway through</label>
   <label class="chk"><input type="checkbox" id="guide" checked> Play the melody during sing-along (headphones work best)</label>
 </div>
 <p class="msg">100 cents = one half step. Green means you're within your chosen range of the note.</p>
@@ -213,6 +214,7 @@ for(const k of ['dir','tol','holdT','mode','level','tempo','tuneSrc','tuneStr','
 if(saved.anyOct!==undefined)$('anyOct').checked=saved.anyOct;
 if(saved.autoPlay!==undefined)$('autoPlay').checked=saved.autoPlay;
 if(saved.guide!==undefined)$('guide').checked=saved.guide;
+if(saved.blind!==undefined)$('blind').checked=saved.blind;
 // ---- mic sensitivity: input gain 0.1x … 10x ----
 let inGain=null;
 const sensGain=()=>Math.pow(10,(+$('sens').value-5)/5);
@@ -223,7 +225,7 @@ showSens();
 // level bar: 0.012 RMS is the loudness the pitch detector needs
 const LV_MAX=.08;$('lvlU').style.left=(100*.012/LV_MAX)+'%';
 setInterval(()=>{const i=$('lvlI');if(!listening||!analyser){i.style.width='0';return}const d=new Float32Array(analyser.fftSize);analyser.getFloatTimeDomainData(d);let r=0;for(let k=0;k<d.length;k++)r+=d[k]*d[k];r=Math.sqrt(r/d.length);i.style.width=Math.min(100,100*r/LV_MAX)+'%';i.classList.toggle('on',r>=.012)},100);
-function save(){try{localStorage.setItem('drmSettings',JSON.stringify({sens:$('sens').value,song:$('song').value,tuneSrc:$('tuneSrc').value,tuneStr:$('tuneStr').value,guide:$('guide').checked,tempo:$('tempo').value,level:$('level').value,mode:$('mode').value,key:keySel.value,dir:$('dir').value,tol:$('tol').value,holdT:$('holdT').value,anyOct:$('anyOct').checked,autoPlay:$('autoPlay').checked}))}catch(e){}}
+function save(){try{localStorage.setItem('drmSettings',JSON.stringify({blind:$('blind').checked,sens:$('sens').value,song:$('song').value,tuneSrc:$('tuneSrc').value,tuneStr:$('tuneStr').value,guide:$('guide').checked,tempo:$('tempo').value,level:$('level').value,mode:$('mode').value,key:keySel.value,dir:$('dir').value,tol:$('tol').value,holdT:$('holdT').value,anyOct:$('anyOct').checked,autoPlay:$('autoPlay').checked}))}catch(e){}}
 
 let seq=[],idx=0,stars=0,earned=[];
 // Song library (all public domain). Each note: [semitones from Do, syllable, beats (default 1)]. "-" joins syllables; "(…)" = held over.
@@ -562,6 +564,7 @@ function drawHwy(st){
   g.globalAlpha=1;
   seq.forEach((n,i)=>{
     const a=x(notes[i].s),b=x(notes[i].e)-3;if(b<0||a>W)return;
+    if($('blind').checked&&A.on&&st>A.total*.3&&notes[i].s>st+.05)return;
     const cur=st>=notes[i].s&&st<notes[i].e,past=st>=notes[i].e;
     const p2=isPass()&&n.ln%2;g.fillStyle=cur?(p2?'#0b7f8a':'#5b3fd6'):past?(earned[i]>=2?'#1e9e63':'#b9aee6'):(p2?'#3fb5bf':'#8f7be8');g.globalAlpha=past&&earned[i]==null?.45:1;
     g.beginPath();g.roundRect?g.roundRect(a,y(n.m)-7,Math.max(4,b-a),14,7):g.rect(a,y(n.m)-7,Math.max(4,b-a),14);g.fill();
@@ -703,7 +706,7 @@ function applyMode(){
 }
 $('mode').onchange=()=>{save();applyMode()};
 for(const id of ['key','dir'])$(id).onchange=()=>{save();if(!(isGame()&&G.running))buildSeq()};
-for(const id of ['tol','holdT','anyOct','autoPlay','guide'])$(id).onchange=save;
+for(const id of ['tol','holdT','anyOct','autoPlay','guide','blind'])$(id).onchange=save;
 $('tempo').onchange=()=>{save();if(isAlong()&&!A.on){A.notes=[];drawHwy(-1.2)}};
 applyMode();
 }
